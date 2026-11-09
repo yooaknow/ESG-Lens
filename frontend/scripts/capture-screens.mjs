@@ -43,6 +43,9 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, dev
 
 await mkdir(OUT_DIR, { recursive: true });
 const shoot = async (name, fullPage = true) => {
+  // 입력칸으로 스크롤이 내려간 상태에서 전체 화면을 찍으면 고정 헤더가 밀리므로 맨 위로 올린다.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(0, 0); // 마지막으로 누른 요소의 마우스 올림 효과가 찍히지 않게 한다.
   await page.waitForTimeout(400); // 진행 막대 같은 전환 효과가 끝난 뒤 찍는다.
   await page.screenshot({ path: resolve(OUT_DIR, name), fullPage });
 };
@@ -53,17 +56,18 @@ await page.reload();
 await page.evaluate(() => document.fonts.ready);
 
 for (const label of ['제조업', '비상장', '50~299인', '협력사임']) {
-  await page.getByRole('radio', { name: label, exact: true }).click();
+  await page.getByText(label, { exact: true }).click();
 }
 await shoot('01-company-info.png');
 await page.getByRole('button', { name: /진단 문항 시작/ }).click();
 
 for (const step of SCENARIO) {
-  await page.locator('.choice__row', { hasText: step.label }).first().click();
+  await page.getByText(step.label, { exact: true }).click();
   for (const [key, value] of Object.entries(step.numbers ?? {})) {
-    await page.locator(`#fu-${key}`).fill(value);
+    await page.locator(`input[id^="fu-"][id$="-${key}"]:visible`).fill(value);
   }
-  if (step.file) await page.locator('input[type=file]').first().setInputFiles(step.file);
+  // 선택한 선택지 아래에 펼쳐진 증빙 첨부 칸에 파일을 넣는다.
+  if (step.file) await page.locator('.seed-select-box__root[data-checked] input[type=file]').setInputFiles(step.file);
   if (step.note) {
     await page.locator('.note summary').click();
     await page.locator('.note__input').fill(step.note);
