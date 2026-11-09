@@ -1,12 +1,15 @@
-// 진단 설문 화면을 실제로 조작하면서 단계별 화면을 캡처한다.
-// 사용법: 개발 서버를 켠 뒤 `npm run capture -- [기본 주소]`
+// 진단 설문과 보고서 분석 화면을 실제로 조작하면서 단계별 화면을 캡처한다.
+// 사용법: 프론트엔드 개발 서버와 API 서버를 켠 뒤 `npm run capture -- [화면 주소] [API 주소]`
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const BASE_URL = process.argv[2] ?? 'http://localhost:5190';
-const OUT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../docs/screenshots');
+const API_URL = process.argv[3] ?? 'http://localhost:8000';
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const OUT_DIR = resolve(ROOT, 'docs/screenshots');
+const SAMPLE_PDF = resolve(ROOT, 'backend/samples/sample_esg_report_2025.pdf');
 
 const file = (name, type) => ({ name, mimeType: type, buffer: Buffer.from('sample') });
 
@@ -39,7 +42,10 @@ const browser = await chromium.launch({ channel: 'chrome' });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5, locale: 'ko-KR' });
 
 await mkdir(OUT_DIR, { recursive: true });
-const shoot = (name) => page.screenshot({ path: resolve(OUT_DIR, name), fullPage: true });
+const shoot = async (name, fullPage = true) => {
+  await page.waitForTimeout(400); // 진행 막대 같은 전환 효과가 끝난 뒤 찍는다.
+  await page.screenshot({ path: resolve(OUT_DIR, name), fullPage });
+};
 
 await page.goto(BASE_URL);
 await page.evaluate(() => localStorage.clear());
@@ -68,6 +74,28 @@ for (const step of SCENARIO) {
 
 await page.waitForSelector('#summary-title');
 await shoot('04-summary.png');
+
+// 보고서 업로드부터 분석 결과 조회까지 (설문에서 고른 기업 기본정보가 기업 등록에 함께 쓰인다)
+await page.evaluate(() => {
+  localStorage.removeItem('esg-lens:company');
+  localStorage.removeItem('esg-lens:last-job');
+});
+await page.goto(`${BASE_URL}/#/report`);
+await page.getByLabel('기업명').fill('그린스텝테크');
+await page.getByLabel('보고서 연도').selectOption('2025');
+await page.locator('input[type=file]').setInputFiles(SAMPLE_PDF);
+await page.getByLabel('보고서 제목').fill('그린스텝테크 2025 지속가능경영보고서');
+await shoot('05-report-upload.png');
+
+await page.getByRole('button', { name: /분석 요청/ }).click();
+await page.waitForSelector('#result-title', { timeout: 30_000 });
+await shoot('06-analysis-result.png', false);
+await shoot('06-analysis-result-full.png');
+
+// API 서버가 제공하는 문서 화면
+await page.goto(`${API_URL}/docs`);
+await page.waitForSelector('.opblock', { timeout: 30_000 });
+await shoot('07-api-docs.png', false);
 
 await browser.close();
 console.log(`캡처 완료: ${OUT_DIR}`);
