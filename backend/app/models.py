@@ -1,0 +1,115 @@
+"""7주차 데이터 모델 설계 중 업로드부터 결과 조회까지에 필요한 테이블을 먼저 구현한다.
+
+사용자(USER)와 외부 검증 자료(EVIDENCE)는 로그인과 외부 데이터 연동 단계에서 추가한다.
+"""
+
+from datetime import datetime, timezone
+from enum import StrEnum
+
+from sqlalchemy import ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from .db import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class JobStatus(StrEnum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class Company(Base):
+    __tablename__ = "company"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    industry: Mapped[str | None] = mapped_column(String(30))
+    listing: Mapped[str | None] = mapped_column(String(20))
+    employees: Mapped[str | None] = mapped_column(String(30))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    reports: Mapped[list["Report"]] = relationship(back_populates="company", cascade="all, delete-orphan")
+
+
+class Report(Base):
+    __tablename__ = "report"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("company.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    report_year: Mapped[int] = mapped_column(Integer)
+    original_filename: Mapped[str] = mapped_column(String(255))
+    stored_path: Mapped[str] = mapped_column(String(500))
+    file_size: Mapped[int] = mapped_column(Integer)
+    page_count: Mapped[int] = mapped_column(Integer)
+    uploaded_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    company: Mapped[Company] = relationship(back_populates="reports")
+    jobs: Mapped[list["AnalysisJob"]] = relationship(
+        back_populates="report", cascade="all, delete-orphan", order_by="AnalysisJob.id"
+    )
+
+
+class AnalysisJob(Base):
+    """같은 보고서를 다시 분석해도 이전 결과를 덮어쓰지 않도록 실행 단위로 분리한다."""
+
+    __tablename__ = "analysis_job"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("report.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default=JobStatus.PENDING)
+    detector_version: Mapped[str] = mapped_column(String(30))
+    sentence_count: Mapped[int | None] = mapped_column(Integer)
+    finding_count: Mapped[int | None] = mapped_column(Integer)
+    error_code: Mapped[str | None] = mapped_column(String(50))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]
+
+    report: Mapped[Report] = relationship(back_populates="jobs")
+    findings: Mapped[list["Finding"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan", order_by="Finding.sentence_index"
+    )
+    events: Mapped[list["JobEvent"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan", order_by="JobEvent.id"
+    )
+
+
+class Finding(Base):
+    __tablename__ = "finding"
+    __table_args__ = (UniqueConstraint("job_id", "sentence_index", name="uq_finding_job_sentence"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("analysis_job.id", ondelete="CASCADE"), index=True)
+    page: Mapped[int] = mapped_column(Integer)
+    sentence_index: Mapped[int] = mapped_column(Integer)
+    sentence: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(String(5))
+    severity: Mapped[str] = mapped_column(String(10))
+    risk_type: Mapped[str] = mapped_column(String(30))
+    risk_types: Mapped[str] = mapped_column(String(200))
+    matched_terms: Mapped[str] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
+    has_quantitative_evidence: Mapped[bool]
+    # 공시 데이터, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 채운다.
+    verification_status: Mapped[str] = mapped_column(String(20), default="NOT_CHECKED")
+
+    job: Mapped[AnalysisJob] = relationship(back_populates="findings")
+
+
+class JobEvent(Base):
+    __tablename__ = "job_event"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("analysis_job.id", ondelete="CASCADE"), index=True)
+    event_type: Mapped[str] = mapped_column(String(30))
+    message: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    job: Mapped[AnalysisJob] = relationship(back_populates="events")

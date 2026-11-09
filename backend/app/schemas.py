@@ -1,0 +1,129 @@
+import json
+from datetime import datetime, timezone
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+
+
+def _as_utc(value: datetime) -> datetime:
+    # SQLite는 시간대 정보를 저장하지 않으므로 응답할 때 UTC임을 붙여 화면에서 현지 시각으로 바꿀 수 있게 한다.
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+UtcDatetime = Annotated[datetime, AfterValidator(_as_utc)]
+
+
+class CompanyCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    industry: str | None = Field(default=None, max_length=30)
+    listing: str | None = Field(default=None, max_length=20)
+    employees: str | None = Field(default=None, max_length=30)
+
+    @field_validator("name")
+    @classmethod
+    def strip_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("기업명을 입력해 주세요.")
+        return value
+
+
+class CompanyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    industry: str | None
+    listing: str | None
+    employees: str | None
+    created_at: UtcDatetime
+
+
+class JobSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: str
+    finding_count: int | None
+    created_at: UtcDatetime
+    finished_at: UtcDatetime | None
+
+
+class ReportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    company_id: int
+    title: str
+    report_year: int
+    original_filename: str
+    file_size: int
+    page_count: int
+    uploaded_at: UtcDatetime
+    latest_job: JobSummary | None = None
+
+
+class JobEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    event_type: str
+    message: str
+    created_at: UtcDatetime
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    report_id: int
+    status: str
+    detector_version: str
+    sentence_count: int | None
+    finding_count: int | None
+    error_code: str | None
+    error_message: str | None
+    created_at: UtcDatetime
+    started_at: UtcDatetime | None
+    finished_at: UtcDatetime | None
+    events: list[JobEventOut] = []
+
+
+class FindingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    page: int
+    sentence_index: int
+    sentence: str
+    category: str
+    severity: str
+    risk_type: str
+    risk_types: list[str]
+    matched_terms: list[str]
+    reason: str
+    has_quantitative_evidence: bool
+    verification_status: str
+
+    @field_validator("risk_types", mode="before")
+    @classmethod
+    def split_types(cls, value: str | list[str]) -> list[str]:
+        return value.split(",") if isinstance(value, str) else value
+
+    @field_validator("matched_terms", mode="before")
+    @classmethod
+    def parse_terms(cls, value: str | list[str]) -> list[str]:
+        return json.loads(value) if isinstance(value, str) else value
+
+
+class FindingSummary(BaseModel):
+    total: int
+    by_severity: dict[str, int]
+    by_category: dict[str, int]
+
+
+class FindingsOut(BaseModel):
+    job_id: int
+    report_title: str
+    sentence_count: int | None
+    summary: FindingSummary
+    items: list[FindingOut]
