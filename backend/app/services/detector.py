@@ -21,6 +21,7 @@ class Rule:
     pattern: re.Pattern[str]
     severity: str
     reason: str
+    guidance: str
 
 
 def _rx(pattern: str) -> re.Pattern[str]:
@@ -40,6 +41,7 @@ RULES: tuple[Rule, ...] = (
         ),
         "HIGH",
         "절대적이거나 이미 완료되었다는 표현은 전 과정에 대한 근거가 없으면 이해관계자를 오인시킬 수 있습니다.",
+        "단정하는 표현 대신 적용 범위와 측정 기준을 함께 밝히세요. 예: 2025년 생산 제품 포장재의 [수치]%를 재생 소재로 전환(출하량 기준)",
     ),
     Rule(
         "SUPERLATIVE",
@@ -47,6 +49,7 @@ RULES: tuple[Rule, ...] = (
         _rx(r"(업계|국내|세계)\s?(최초|최고|유일|선도)|최고\s?수준|압도적|독보적"),
         "MEDIUM",
         "비교 대상과 객관적인 근거가 함께 제시되어야 하는 비교 및 최상급 표현입니다.",
+        "비교 대상, 기준 시점, 출처를 함께 적고, 객관적인 근거가 없다면 최상급 표현을 빼세요.",
     ),
     Rule(
         "OFFSET",
@@ -54,6 +57,7 @@ RULES: tuple[Rule, ...] = (
         _rx(r"(탄소|온실가스)?\s?배출권\s?(구매|활용)|탄소\s?(상쇄|크레딧)|크레딧\s?(구매|활용)"),
         "MEDIUM",
         "실제 감축이 아니라 배출권이나 크레딧을 통한 상쇄라면 그 사실과 비중을 구분해 밝혀야 합니다.",
+        "실제 감축량과 상쇄량을 나누어 적고, 사용한 배출권의 종류와 비중을 밝히세요.",
     ),
     Rule(
         "FUTURE",
@@ -61,6 +65,7 @@ RULES: tuple[Rule, ...] = (
         _rx(r"20[3-5]0년까지.{0,30}(달성|실현|전환)(할\s?것|하겠|할\s?계획|할\s?예정|을\s?목표|를\s?목표)"),
         "MEDIUM",
         "장기 목표만 있고 중간 목표나 연도별 이행 계획이 함께 제시되지 않았습니다.",
+        "기준 연도, 중간 목표(예: 2030년까지 [수치]% 감축), 연도별 이행 계획을 함께 제시하세요.",
     ),
     Rule(
         "VAGUE",
@@ -71,6 +76,7 @@ RULES: tuple[Rule, ...] = (
         ),
         "MEDIUM",
         "적용 범위와 판단 기준 없이 쓰인 포괄적인 환경 표현입니다.",
+        "친환경이 가리키는 대상과 근거(인증명, 측정값, 적용 범위)를 구체적으로 적으세요.",
     ),
 )
 
@@ -96,6 +102,7 @@ class Detection:
     risk_types: tuple[str, ...]
     matched_terms: tuple[str, ...]
     reason: str
+    guidance: str
     category: str
     has_quantitative_evidence: bool
 
@@ -150,6 +157,7 @@ def detect(sentence: str) -> Detection | None:
         risk_types=tuple(rule.code for rule, _ in hits),
         matched_terms=tuple(terms),
         reason="\n".join(reasons),
+        guidance="\n".join(rule.guidance for rule, _terms in hits),
         category=classify_category(sentence),
         has_quantitative_evidence=has_evidence,
     )
