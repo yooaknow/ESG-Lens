@@ -1,3 +1,4 @@
+import { ActionButton } from '../seed-design/ui/action-button';
 import { LeafIcon } from './icons';
 
 export type Route = 'survey' | 'report';
@@ -34,9 +35,9 @@ export function Header({ active }: { active: Route }) {
             );
           })}
         </nav>
-        <a className="btn btn--primary btn--sm" href="#/survey">
-          진단 시작하기 <span aria-hidden="true">→</span>
-        </a>
+        <ActionButton asChild variant="brandSolid" size="small">
+          <a href="#/survey">진단 시작하기</a>
+        </ActionButton>
       </div>
     </header>
   );

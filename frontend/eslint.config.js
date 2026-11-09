@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  // src/seed-design은 SEED Design 공식 스니펫을 그대로 가져온 코드라 검사에서 뺀다.
+  { ignores: ['dist', 'src/seed-design'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
