@@ -1,6 +1,8 @@
 import type { Answer, Area, Question, View } from '../types';
 import { AREA_LABEL, AREA_ORDER } from '../data/surveyData';
-import { CheckIcon, InfoIcon, LeafIcon } from './icons';
+import { Badge } from '../seed-design/ui/badge';
+import { Callout } from '../seed-design/ui/callout';
+import { CheckIcon, LeafIcon } from './icons';
 
 interface Props {
   view: View;
@@ -96,7 +98,9 @@ export function ProgressPanel({ view, step, profileComplete, questions, excluded
           <ul className="branch-list">
             {branchNotes.map(({ included, q }) => (
               <li key={q.id} className={included ? 'is-included' : 'is-excluded'}>
-                <span className="branch-list__mark">{included ? '포함' : '제외'}</span>
+                <Badge tone={included ? 'positive' : 'neutral'} variant="weak">
+                  {included ? '포함' : '제외'}
+                </Badge>
                 <span>
                   {q.topic}
                   <small>{q.appliesTo?.label}</small>
@@ -107,12 +111,11 @@ export function ProgressPanel({ view, step, profileComplete, questions, excluded
         </div>
       )}
 
-      <div className="notice">
-        <InfoIcon />
-        <p>
-          선택지 응답은 정해진 규칙에 따라 K-ESG 진단항목과 연결됩니다. AI는 응답 처리에 쓰지 않고, 기업 공개 자료에서 ESG 활동 후보를 찾는 단계에 활용할 예정입니다.
-        </p>
-      </div>
+      <Callout
+        tone="neutral"
+        title="응답 처리 방식"
+        description="선택지 응답은 정해진 규칙에 따라 K-ESG 진단항목과 연결됩니다. AI는 응답 처리에 쓰지 않고, 기업 공개 자료에서 ESG 활동 후보를 찾는 단계에 활용할 예정입니다."
+      />
     </aside>
   );
 }

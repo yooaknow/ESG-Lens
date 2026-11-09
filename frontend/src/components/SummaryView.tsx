@@ -1,6 +1,10 @@
 import type { Answer, CompanyProfile, Question, Readiness } from '../types';
 import { AREA_LABEL, PROFILE_FIELDS, READINESS_LABEL, profileLabel } from '../data/surveyData';
+import { ActionButton } from '../seed-design/ui/action-button';
+import { Badge, type BadgeProps } from '../seed-design/ui/badge';
+import { Callout } from '../seed-design/ui/callout';
 import { buildExportPayload, summarize } from '../utils/summary';
+import { AreaBadge } from './AreaBadge';
 
 interface Props {
   profile: CompanyProfile;
@@ -10,6 +14,13 @@ interface Props {
 }
 
 const STAT_ORDER: Readiness[] = ['READY', 'PARTIAL', 'NONE', 'UNKNOWN'];
+
+const READINESS_TONE: Record<Readiness, NonNullable<BadgeProps['tone']>> = {
+  READY: 'positive',
+  PARTIAL: 'warning',
+  NONE: 'critical',
+  UNKNOWN: 'neutral',
+};
 
 const NEXT_ACTION: Record<Readiness, string> = {
   READY: '',
@@ -61,12 +72,12 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
           </p>
         </div>
         <div className="summary__actions">
-          <button type="button" className="btn btn--ghost btn--sm" onClick={() => onEdit(1)}>
+          <ActionButton variant="neutralWeak" size="medium" onClick={() => onEdit(1)}>
             응답 수정하기
-          </button>
-          <button type="button" className="btn btn--primary btn--sm" onClick={download}>
+          </ActionButton>
+          <ActionButton variant="brandSolid" size="medium" onClick={download}>
             응답 데이터 내보내기
-          </button>
+          </ActionButton>
         </div>
       </div>
 
@@ -92,7 +103,7 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
         rows.length === 0 ? null : (
           <div className="summary-table" key={area}>
             <div className="summary-table__title">
-              <span className={`area-badge area-badge--${area}`}>{AREA_LABEL[area]}</span>
+              <AreaBadge area={area}>{AREA_LABEL[area]}</AreaBadge>
               <span>
                 {areaAnswered} / {rows.length} 응답
               </span>
@@ -118,9 +129,13 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
                     <td className="muted">{describeValues(question, answer)}</td>
                     <td>
                       {choice ? (
-                        <span className={`status status--${choice.readiness}`}>{READINESS_LABEL[choice.readiness]}</span>
+                        <Badge tone={READINESS_TONE[choice.readiness]} variant="weak">
+                          {READINESS_LABEL[choice.readiness]}
+                        </Badge>
                       ) : (
-                        <span className="status">미응답</span>
+                        <Badge tone="neutral" variant="outline">
+                          미응답
+                        </Badge>
                       )}
                     </td>
                   </tr>
@@ -137,7 +152,9 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
           <ul>
             {priority.map(({ question, choice }) => (
               <li key={question.id}>
-                <span className={`status status--${choice!.readiness}`}>{READINESS_LABEL[choice!.readiness]}</span>
+                <Badge tone={READINESS_TONE[choice!.readiness]} variant="weak">
+                  {READINESS_LABEL[choice!.readiness]}
+                </Badge>
                 <span className="priority__item">{question.kesgItem}</span>
                 <span className="muted">{NEXT_ACTION[choice!.readiness]}</span>
               </li>
@@ -146,9 +163,10 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
         </div>
       )}
 
-      <p className="footnote">
-        ※ 이 요약은 선택지 응답을 정리한 결과입니다. 항목별 리스크 점수와 그린워싱 의심 문장 탐지는 보고서 업로드 분석 단계에서 제공될 예정입니다.
-      </p>
+      <Callout
+        tone="informative"
+        description="이 요약은 선택지 응답을 정리한 결과입니다. 항목별 리스크 점수와 그린워싱 의심 문장 탐지는 그린워싱 검증 메뉴의 보고서 분석에서 확인할 수 있습니다."
+      />
     </section>
   );
 }

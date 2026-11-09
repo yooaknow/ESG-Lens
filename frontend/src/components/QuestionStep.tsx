@@ -1,5 +1,10 @@
 import type { Answer, FollowUp, Question } from '../types';
 import { AREA_LABEL } from '../data/surveyData';
+import { ActionButton } from '../seed-design/ui/action-button';
+import { Badge } from '../seed-design/ui/badge';
+import { RadioSelectBoxItem, RadioSelectBoxRadiomark, RadioSelectBoxRoot } from '../seed-design/ui/select-box';
+import { TextField, TextFieldInput, TextFieldTextarea } from '../seed-design/ui/text-field';
+import { AreaBadge } from './AreaBadge';
 import { PaperclipIcon } from './icons';
 
 interface Props {
@@ -18,23 +23,26 @@ interface Props {
   onNext: () => void;
 }
 
-const CHOICE_KEYS = ['A', 'B', 'C', 'D', 'E'];
-
 function formatTime(iso: string | null) {
   if (!iso) return null;
   const d = new Date(iso);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-function FollowUpField({ field, value, onChange }: { field: FollowUp; value: string; onChange: (v: string) => void }) {
-  const id = `fu-${field.key}`;
+interface FollowUpFieldProps {
+  idPrefix: string;
+  field: FollowUp;
+  value: string;
+  onChange: (v: string) => void;
+}
 
+function FollowUpField({ idPrefix, field, value, onChange }: FollowUpFieldProps) {
   if (field.kind === 'evidence') {
     return (
       <div className="follow-up">
         <span className="follow-up__label">{field.label}</span>
         <div className="file-field">
-          <label className="btn btn--ghost btn--sm">
+          <label className="file-button">
             <PaperclipIcon /> 파일 선택
             <input
               type="file"
@@ -49,25 +57,20 @@ function FollowUpField({ field, value, onChange }: { field: FollowUp; value: str
     );
   }
 
+  const isNumber = field.kind === 'number';
   return (
-    <div className="follow-up">
-      <label className="follow-up__label" htmlFor={id}>
-        {field.label}
-      </label>
-      <div className="input-with-unit">
-        <input
-          id={id}
-          className="input"
-          type={field.kind === 'number' ? 'number' : 'text'}
-          inputMode={field.kind === 'number' ? 'decimal' : undefined}
-          min={field.kind === 'number' ? 0 : undefined}
-          placeholder={field.placeholder}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-        {field.kind === 'number' && <span className="input-with-unit__unit">{field.unit}</span>}
-      </div>
-    </div>
+    <TextField
+      label={field.label}
+      suffix={isNumber ? field.unit : undefined}
+      value={value}
+      onValueChange={({ value: next }) => onChange(isNumber ? next.replace(/[^\d.]/g, '') : next)}
+    >
+      <TextFieldInput
+        id={`${idPrefix}-${field.key}`}
+        inputMode={isNumber ? 'decimal' : undefined}
+        placeholder={field.placeholder}
+      />
+    </TextField>
   );
 }
 
@@ -79,7 +82,7 @@ export function QuestionStep(props: Props) {
   return (
     <section className="card step-card" aria-labelledby="question-title">
       <div className="step-card__head">
-        <span className={`area-badge area-badge--${question.area}`}>{AREA_LABEL[question.area]}</span>
+        <AreaBadge area={question.area}>{AREA_LABEL[question.area]}</AreaBadge>
         <span className="step-card__count">
           {AREA_LABEL[question.area].split(' ')[0]} 문항 {areaIndex} / {areaTotal}
         </span>
@@ -91,75 +94,76 @@ export function QuestionStep(props: Props) {
 
       <div className="step-card__body">
         <div className="question__meta">
-          <span className="kesg-tag">K-ESG 연계 항목</span>
+          <Badge tone="neutral" variant="outline">K-ESG 연계 항목</Badge>
           <span className="kesg-tag__name">{question.kesgItem}</span>
-          {question.appliesTo && <span className="branch-tag">{question.appliesTo.label}</span>}
+          {question.appliesTo && (
+            <Badge tone="warning" variant="weak">
+              {question.appliesTo.label}
+            </Badge>
+          )}
         </div>
         <h2 id="question-title" className="question__text">
           Q{number}. {question.text}
         </h2>
         {question.help && <p className="question__help">{question.help}</p>}
 
-        <fieldset className="choices">
-          <legend className="sr-only">{question.text}</legend>
-          {question.choices.map((choice, i) => {
-            const isSelected = choice.id === answer?.choiceId;
-            return (
-              <div key={choice.id} className={isSelected ? 'choice is-selected' : 'choice'}>
-                <label className="choice__row">
-                  <input
-                    type="radio"
-                    className="sr-only"
-                    name={question.id}
-                    value={choice.id}
-                    checked={isSelected}
-                    onChange={() => props.onSelect(choice.id)}
-                  />
-                  <span className="choice__key" aria-hidden="true">
-                    {CHOICE_KEYS[i]}
-                  </span>
-                  <span className="choice__label">{choice.label}</span>
-                  <span className="choice__radio" aria-hidden="true" />
-                </label>
-                {isSelected && choice.followUps && (
-                  <div className="choice__follow-ups">
+        <RadioSelectBoxRoot
+          className="choices"
+          aria-label={question.text}
+          value={answer?.choiceId ?? ''}
+          onValueChange={props.onSelect}
+        >
+          {question.choices.map((choice) => (
+            <RadioSelectBoxItem
+              key={choice.id}
+              value={choice.id}
+              label={choice.label}
+              suffix={<RadioSelectBoxRadiomark />}
+              footerVisibility="when-selected"
+              footer={
+                choice.followUps ? (
+                  <div className="choice-follow-ups">
                     {choice.followUps.map((field) => (
                       <FollowUpField
                         key={field.key}
+                        idPrefix={`fu-${question.id}-${choice.id}`}
                         field={field}
-                        value={answer?.values[field.key] ?? ''}
+                        value={answer?.choiceId === choice.id ? answer.values[field.key] ?? '' : ''}
                         onChange={(v) => props.onValue(field.key, v)}
                       />
                     ))}
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </fieldset>
+                ) : undefined
+              }
+            />
+          ))}
+        </RadioSelectBoxRoot>
 
         {selected && (
           <details className="note" open={Boolean(answer?.note)}>
             <summary>추가 설명 남기기 (선택)</summary>
-            <textarea
-              className="input note__input"
-              rows={3}
-              placeholder="선택지만으로 설명하기 어려운 상황이 있다면 적어 주세요."
+            <TextField
+              label="추가 설명"
               value={answer?.note ?? ''}
-              onChange={(e) => props.onNote(e.target.value)}
-            />
+              onValueChange={({ value }) => props.onNote(value)}
+            >
+              <TextFieldTextarea
+                className="note__input"
+                placeholder="선택지만으로 설명하기 어려운 상황이 있다면 적어 주세요."
+              />
+            </TextField>
           </details>
         )}
       </div>
 
       <div className="step-card__foot">
-        <button type="button" className="btn btn--ghost" onClick={props.onPrev}>
-          <span aria-hidden="true">←</span> 이전
-        </button>
+        <ActionButton variant="neutralWeak" size="large" onClick={props.onPrev}>
+          이전
+        </ActionButton>
         <span className="step-card__hint">{selected ? '' : '해당하는 선택지를 고르면 다음 문항으로 넘어갈 수 있습니다.'}</span>
-        <button type="button" className="btn btn--primary" disabled={!selected} onClick={props.onNext}>
-          {isLast ? '응답 요약 보기' : '다음 문항'} <span aria-hidden="true">→</span>
-        </button>
+        <ActionButton variant="brandSolid" size="large" disabled={!selected} onClick={props.onNext}>
+          {isLast ? '응답 요약 보기' : '다음 문항'}
+        </ActionButton>
       </div>
     </section>
   );
