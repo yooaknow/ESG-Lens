@@ -51,7 +51,7 @@ def create_job(
     job = AnalysisJob(report_id=report_id, detector_version=DETECTOR_VERSION)
     db.add(job)
     db.commit()
-    background.add_task(run_analysis, request.app.state.session_factory, job.id)
+    background.add_task(run_analysis, request.app.state.session_factory, job.id, request.app.state.reviewer_factory())
     return job
 
 
@@ -87,6 +87,7 @@ def list_findings(
             total=len(all_findings),
             by_severity=dict(Counter(f.severity for f in all_findings)),
             by_category=dict(Counter(f.category for f in all_findings)),
+            by_ai_verdict=dict(Counter(f.ai_verdict for f in all_findings if f.ai_verdict)),
         ),
         items=[FindingOut.model_validate(f) for f in items],
     )

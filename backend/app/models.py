@@ -68,6 +68,9 @@ class AnalysisJob(Base):
     finding_count: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(50))
     error_message: Mapped[str | None] = mapped_column(Text)
+    # AI 검토 단계: REVIEWED, SKIPPED(꺼짐), FAILED(실패해도 규칙 결과는 유지)
+    ai_status: Mapped[str | None] = mapped_column(String(20))
+    ai_model: Mapped[str | None] = mapped_column(String(50))
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
@@ -96,7 +99,12 @@ class Finding(Base):
     risk_types: Mapped[str] = mapped_column(String(200))
     matched_terms: Mapped[str] = mapped_column(Text)
     reason: Mapped[str] = mapped_column(Text)
+    guidance: Mapped[str] = mapped_column(Text, default="")
     has_quantitative_evidence: Mapped[bool]
+    ai_verdict: Mapped[str | None] = mapped_column(String(30))
+    ai_reason: Mapped[str | None] = mapped_column(Text)
+    ai_suggestion: Mapped[str | None] = mapped_column(Text)
+    ai_evidence_needed: Mapped[str | None] = mapped_column(Text)
     # 공시 데이터, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 채운다.
     verification_status: Mapped[str] = mapped_column(String(20), default="NOT_CHECKED")
 

@@ -7,6 +7,7 @@ from .config import Settings
 from .db import Base, build_session_factory
 from .errors import register_error_handlers
 from .routers import analysis, companies
+from .services.ai_review import build_reviewer
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -27,6 +28,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.session_factory = session_factory
+    # 요청마다 AI 검토기를 만든다. 테스트에서는 가짜 검토기로 바꿔 끼운다.
+    app.state.reviewer_factory = lambda: build_reviewer(settings.ai_review)
 
     app.add_middleware(
         CORSMiddleware,

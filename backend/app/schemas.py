@@ -82,6 +82,8 @@ class JobOut(BaseModel):
     finding_count: int | None
     error_code: str | None
     error_message: str | None
+    ai_status: str | None
+    ai_model: str | None
     created_at: UtcDatetime
     started_at: UtcDatetime | None
     finished_at: UtcDatetime | None
@@ -101,8 +103,18 @@ class FindingOut(BaseModel):
     risk_types: list[str]
     matched_terms: list[str]
     reason: str
+    guidance: str
     has_quantitative_evidence: bool
     verification_status: str
+    ai_verdict: str | None
+    ai_reason: str | None
+    ai_suggestion: str | None
+    ai_evidence_needed: list[str] | None
+
+    @field_validator("ai_evidence_needed", mode="before")
+    @classmethod
+    def parse_evidence(cls, value: str | list[str] | None) -> list[str] | None:
+        return json.loads(value) if isinstance(value, str) else value
 
     @field_validator("risk_types", mode="before")
     @classmethod
@@ -119,6 +131,7 @@ class FindingSummary(BaseModel):
     total: int
     by_severity: dict[str, int]
     by_category: dict[str, int]
+    by_ai_verdict: dict[str, int]
 
 
 class FindingsOut(BaseModel):
