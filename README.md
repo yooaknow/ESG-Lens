@@ -7,53 +7,94 @@ ESG 공시 의무화 대응을 위한 AI 기반 그린워싱 탐지 및 보고�
 
 ## 현재 구현 범위
 
-### K-ESG 기반 선택지 진단 설문 (`frontend`)
+### 1. 보고서 업로드부터 결과 조회까지 (`backend`, `frontend`)
 
-기존의 자유 입력 대화형 인터뷰를 선택지 기반 설문으로 바꿔 구현했습니다.
+기업 등록 → 보고서 업로드 → 분석 요청 → 진행 상태 확인 → 문장별 결과 조회의 핵심 흐름이 실제로 동작합니다.
 
-- 기업 기본정보 선택: 업종, 상장 여부, 상시 근로자 수, 대기업 협력사 여부
-- 기본정보에 따른 문항 분기: 제조업 및 건설업은 폐기물 문항, 협력사는 공급망 문항, 상장사는 이사회 문항이 추가됩니다.
+- FastAPI, SQLAlchemy, SQLite 기반 API 서버
+- PDF 형식 검사(확장자와 파일 시그니처), 용량 제한(20MB), 손상 및 암호화 PDF 차단
+- 분석은 백그라운드 작업으로 실행하고, 대기, 처리 중, 완료, 실패 상태와 단계별 기록(JOB_EVENT)을 남깁니다.
+- 같은 보고서를 다시 분석하면 새 작업으로 저장되어 이전 결과가 지워지지 않습니다.
+- 텍스트가 없는 스캔 PDF는 실패 사유(NO_TEXT)와 함께 안내합니다.
+- 규칙 기반 1차 탐지(`rule-v0.1`): 절대적 표현, 과장 및 최상급 표현, 상쇄 의존 주장, 불분명한 장기 약속, 모호한 표현의 5가지 유형을 찾고, 같은 문장에 수치나 인증 근거가 있으면 위험도를 한 단계 낮춥니다.
+- 결과 화면에서 위험도와 ESG 영역별로 거르고, 문장 속 의심 표현을 강조해 판단 이유와 함께 보여 줍니다.
+
+### 2. K-ESG 기반 선택지 진단 설문 (`frontend`)
+
+- 업종, 상장 여부, 상시 근로자 수, 대기업 협력사 여부에 따라 문항이 달라집니다.
 - 문항마다 K-ESG 진단항목을 연결하고, 선택지별 대응 수준(준비됨, 보완 필요, 미대응, 확인 필요)을 정해 두었습니다.
-- 선택한 응답에 따라 수치 입력칸과 증빙 파일 선택칸이 나타납니다.
-- 응답은 브라우저에 임시저장되어 새로고침해도 이어서 진행할 수 있습니다.
-- 응답 요약 화면에서 영역별 응답과 우선 확인 항목을 보고, 백엔드 연동용 JSON으로 내보낼 수 있습니다.
-
-AI는 설문 응답 처리에 쓰지 않습니다. 설문 분기와 K-ESG 항목 연결은 정해진 규칙으로 처리하고, AI는 이후 기업 공개 자료에서 ESG 활동 후보를 찾는 단계에 활용할 예정입니다.
+- 응답은 브라우저에 임시저장되고, 응답 요약 화면에서 JSON으로 내보낼 수 있습니다.
+- 설문에서 고른 기업 기본정보는 보고서 분석 시 기업 등록 정보로 함께 쓰입니다.
 
 ## 폴더 구조
 
 ```
 ESG-Lens/
-├─ frontend/            React + Vite + TypeScript 웹 화면
-│  ├─ src/data/         K-ESG 연계 문항, 선택지, 분기 조건
-│  ├─ src/hooks/        설문 진행 상태와 임시저장
-│  ├─ src/components/   기본정보, 문항, 진행 현황, 응답 요약 화면
-│  └─ scripts/          실행 화면 캡처 스크립트
-└─ docs/screenshots/    실행 화면 캡처
+├─ backend/                 FastAPI 서버
+│  ├─ app/models.py         기업, 보고서, 분석 작업, 탐지 문장, 작업 기록
+│  ├─ app/routers/          기업 및 보고서, 분석 작업 API
+│  ├─ app/services/         PDF 문장 추출, 탐지 규칙, 분석 실행
+│  ├─ samples/              기능 검증용 가상 보고서 PDF
+│  ├─ scripts/              샘플 보고서 생성 스크립트
+│  └─ tests/                탐지 규칙 및 API 흐름 테스트
+├─ frontend/                React + Vite + TypeScript 웹 화면
+│  ├─ src/pages/            진단 설문, 보고서 분석 화면
+│  ├─ src/components/       화면 구성 요소
+│  ├─ src/api/              API 요청 모듈
+│  └─ scripts/              실행 화면 캡처 스크립트
+└─ docs/screenshots/        실행 화면 캡처
 ```
 
 ## 실행 방법
 
 ```bash
+# API 서버 (http://localhost:8000, 문서는 /docs)
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dev.txt
+uvicorn app.main:app --port 8000
+
+# 테스트
+pytest
+```
+
+```bash
+# 웹 화면 (/api 요청은 8000번 포트로 전달)
 cd frontend
 npm install
 npm run dev
 ```
 
-화면 캡처는 개발 서버를 켠 상태에서 `npm run capture -- http://localhost:5173` 로 실행합니다. 설치된 Chrome을 사용합니다.
+화면 캡처는 두 서버를 켠 상태에서 `npm run capture -- http://localhost:5173 http://localhost:8000` 으로 실행합니다. 설치된 Chrome을 사용합니다.
+
+## API
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| POST | `/api/companies` | 기업 등록 |
+| GET | `/api/companies/{id}` | 기업 조회 |
+| GET | `/api/companies/{id}/reports` | 기업별 보고서 이력 |
+| POST | `/api/companies/{id}/reports` | 보고서 업로드 (multipart) |
+| POST | `/api/reports/{id}/analysis-jobs` | 분석 요청 (202, 진행 중인 작업이 있으면 그 작업 반환) |
+| GET | `/api/analysis-jobs/{id}` | 분석 진행 상태와 단계별 기록 |
+| GET | `/api/analysis-jobs/{id}/findings` | 문장별 탐지 결과 (`severity`, `category`로 필터) |
+
+오류는 `{"error": {"code": "...", "message": "..."}}` 형식으로 응답합니다.
 
 ## 실행 화면
 
-| 기업 기본정보 | 환경 문항 |
+| 보고서 업로드 | 분석 결과 |
 | --- | --- |
-| ![기업 기본정보](docs/screenshots/01-company-info.png) | ![환경 문항](docs/screenshots/02-survey-environment.png) |
+| ![보고서 업로드](docs/screenshots/05-report-upload.png) | ![분석 결과](docs/screenshots/06-analysis-result.png) |
 
-| 공급망 문항 (협력사 분기) | 응답 요약 |
+| API 문서 | 진단 설문 |
 | --- | --- |
-| ![공급망 문항](docs/screenshots/03-survey-supply-chain.png) | ![응답 요약](docs/screenshots/04-summary.png) |
+| ![API 문서](docs/screenshots/07-api-docs.png) | ![진단 설문](docs/screenshots/02-survey-environment.png) |
 
 ## 다음 작업
 
-- 기업 정보 등록과 설문 응답 저장 API 구현 및 화면 연동
-- 보고서 업로드, 의심 문장 탐지, 결과 조회로 이어지는 핵심 흐름 구현
-- 설문 응답과 보고서 문장을 대조하는 그린워싱 검증 단계 설계
+- 탐지 문장을 기업 공시(DART), 뉴스, 공정위 제재 이력과 교차 검증하는 단계 연결
+- 규칙 기반 탐지 결과를 기준선으로 LLM 판별을 추가하고 정확도 비교
+- 실제 기업 보고서로 탐지 결과를 점검하고 규칙 보완
+- 로그인과 기업 소유권 확인, 설문 응답 저장 API
