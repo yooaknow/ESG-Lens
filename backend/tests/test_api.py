@@ -35,18 +35,22 @@ def test_upload_analyze_and_read_findings(client: TestClient, company_id: int, s
     assert job["status"] == "COMPLETED"
     assert job["sentence_count"] == 17
     assert job["finding_count"] == 10
-    assert [e["event_type"] for e in job["events"]] == ["STARTED", "TEXT_EXTRACTED", "DETECTED", "COMPLETED"]
+    assert [e["event_type"] for e in job["events"]] == ["STARTED", "TEXT_EXTRACTED", "DETECTED", "AI_SKIPPED", "COMPLETED"]
+    assert job["ai_status"] == "SKIPPED"
 
     body = client.get(f"/api/analysis-jobs/{job_id}/findings").json()
     assert body["summary"] == {
         "total": 10,
         "by_severity": {"MEDIUM": 5, "HIGH": 4, "LOW": 1},
         "by_category": {"E": 7, "ETC": 1, "S": 1, "G": 1},
+        "by_ai_verdict": {},
     }
     first = body["items"][0]
     assert first["severity"] == "HIGH"
     assert first["page"] == 2
     assert first["verification_status"] == "NOT_CHECKED"
+    assert first["guidance"]
+    assert first["ai_verdict"] is None
 
     high_only = client.get(f"/api/analysis-jobs/{job_id}/findings", params={"severity": "HIGH"}).json()
     assert len(high_only["items"]) == 4
