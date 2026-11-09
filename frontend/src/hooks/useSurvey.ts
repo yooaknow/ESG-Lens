@@ -27,6 +27,11 @@ function loadState(): SurveyState {
   }
 }
 
+/** 다른 화면에서 진단 설문에 입력한 기업 기본정보를 함께 쓰기 위해 저장된 값을 읽는다. */
+export function readSavedProfile(): CompanyProfile {
+  return loadState().profile;
+}
+
 export function useSurvey() {
   const [state, setState] = useState<SurveyState>(loadState);
 
