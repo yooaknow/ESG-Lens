@@ -37,6 +37,8 @@ export interface Job {
   finding_count: number | null;
   error_code: string | null;
   error_message: string | null;
+  ai_status: 'REVIEWED' | 'SKIPPED' | 'FAILED' | null;
+  ai_model: string | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -54,9 +56,16 @@ export interface Finding {
   risk_types: string[];
   matched_terms: string[];
   reason: string;
+  guidance: string;
   has_quantitative_evidence: boolean;
   verification_status: string;
+  ai_verdict: AiVerdict | null;
+  ai_reason: string | null;
+  ai_suggestion: string | null;
+  ai_evidence_needed: string[] | null;
 }
+
+export type AiVerdict = 'LIKELY_GREENWASHING' | 'NEEDS_EVIDENCE' | 'ACCEPTABLE';
 
 export interface FindingsResponse {
   job_id: number;
@@ -66,6 +75,7 @@ export interface FindingsResponse {
     total: number;
     by_severity: Partial<Record<Severity, number>>;
     by_category: Partial<Record<Category, number>>;
+    by_ai_verdict: Partial<Record<AiVerdict, number>>;
   };
   items: Finding[];
 }

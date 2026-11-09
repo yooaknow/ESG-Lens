@@ -1,5 +1,7 @@
 import type { Finding } from '../../api/client';
-import { CATEGORY_LABEL, RISK_LABEL, SEVERITY_LABEL } from '../../data/analysisLabels';
+import { AI_VERDICT, CATEGORY_LABEL, RISK_LABEL, SEVERITY_LABEL, SEVERITY_TONE } from '../../data/analysisLabels';
+import { Badge } from '../../seed-design/ui/badge';
+import { AreaBadge } from '../AreaBadge';
 
 /** 문장에서 탐지된 표현 위치를 찾아 겹치는 구간을 합친 뒤 강조 표시한다. */
 function highlight(sentence: string, terms: string[]) {
@@ -36,11 +38,13 @@ export function FindingCard({ finding }: { finding: Finding }) {
   return (
     <article className={`finding finding--${finding.severity}`}>
       <div className="finding__meta">
-        <span className={`severity severity--${finding.severity}`}>위험도 {SEVERITY_LABEL[finding.severity]}</span>
-        <span className={`area-badge area-badge--${finding.category === 'ETC' ? 'basic' : finding.category}`}>
-          {CATEGORY_LABEL[finding.category]}
-        </span>
-        <span className="finding__page">{finding.page}쪽</span>
+        <Badge tone={SEVERITY_TONE[finding.severity]} variant="solid">
+          위험도 {SEVERITY_LABEL[finding.severity]}
+        </Badge>
+        <AreaBadge area={finding.category}>{CATEGORY_LABEL[finding.category]}</AreaBadge>
+        <Badge tone="neutral" variant="outline">
+          {finding.page}쪽
+        </Badge>
         <span className="finding__types">{finding.risk_types.map((t) => RISK_LABEL[t] ?? t).join(', ')}</span>
       </div>
 
@@ -56,11 +60,43 @@ export function FindingCard({ finding }: { finding: Finding }) {
         ))}
       </ul>
 
+      {finding.ai_verdict ? (
+        <div className="finding__ai">
+          <div className="finding__ai-head">
+            <span className="finding__ai-label">AI 검토</span>
+            <Badge tone={AI_VERDICT[finding.ai_verdict].tone} variant="weak">
+              {AI_VERDICT[finding.ai_verdict].label}
+            </Badge>
+          </div>
+          {finding.ai_reason && <p className="finding__ai-reason">{finding.ai_reason}</p>}
+          {finding.ai_suggestion && finding.ai_verdict !== 'ACCEPTABLE' && (
+            <div className="revision">
+              <span className="revision__label">수정 문안</span>
+              <p>{finding.ai_suggestion}</p>
+            </div>
+          )}
+          {finding.ai_evidence_needed && finding.ai_evidence_needed.length > 0 && (
+            <p className="finding__evidence">준비할 자료: {finding.ai_evidence_needed.join(', ')}</p>
+          )}
+        </div>
+      ) : (
+        finding.guidance && (
+          <div className="revision">
+            <span className="revision__label">수정 방향</span>
+            {finding.guidance.split('\n').map((g) => (
+              <p key={g}>{g}</p>
+            ))}
+          </div>
+        )
+      )}
+
       <div className="finding__checks">
-        <span className={finding.has_quantitative_evidence ? 'check check--ok' : 'check check--warn'}>
+        <Badge tone={finding.has_quantitative_evidence ? 'positive' : 'warning'} variant="weak">
           {finding.has_quantitative_evidence ? '수치 또는 인증 근거 있음' : '문장 내 근거 없음'}
-        </span>
-        <span className="check">외부 자료 교차 검증 전</span>
+        </Badge>
+        <Badge tone="neutral" variant="weak">
+          외부 자료 교차 검증 전
+        </Badge>
       </div>
     </article>
   );

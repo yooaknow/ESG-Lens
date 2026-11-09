@@ -1,13 +1,15 @@
 import type { Job, Report } from '../../api/client';
-import { RISK_LABEL, RULE_GUIDE, SEVERITY_LABEL } from '../../data/analysisLabels';
-import { CheckIcon, InfoIcon, LeafIcon } from '../icons';
+import { RISK_LABEL, RULE_GUIDE, SEVERITY_LABEL, SEVERITY_TONE } from '../../data/analysisLabels';
+import { Badge } from '../../seed-design/ui/badge';
+import { Callout } from '../../seed-design/ui/callout';
+import { CheckIcon, LeafIcon } from '../icons';
 
 interface Props {
   report: Report | null;
   job: Job | null;
 }
 
-type StepState = 'done' | 'current' | 'todo' | 'failed';
+type StepState = 'done' | 'current' | 'todo' | 'failed' | 'skipped';
 
 function time(iso: string | null | undefined) {
   if (!iso) return '';
@@ -23,6 +25,7 @@ const STATUS_TEXT = {
 
 export function JobStatusPanel({ report, job }: Props) {
   const event = (type: string) => job?.events.find((e) => e.event_type === type);
+  const aiEvent = job?.events.find((e) => e.event_type.startsWith('AI_'));
   const failed = job?.status === 'FAILED';
 
   const steps: Array<{ label: string; detail: string; state: StepState; at?: string }> = [
@@ -44,6 +47,18 @@ export function JobStatusPanel({ report, job }: Props) {
       detail: event('DETECTED')?.message ?? '',
       state: event('DETECTED') ? 'done' : event('TEXT_EXTRACTED') ? 'current' : 'todo',
       at: event('DETECTED')?.created_at,
+    },
+    {
+      label: 'AI 2차 검토',
+      detail: aiEvent?.message ?? '',
+      state: !aiEvent
+        ? event('DETECTED')
+          ? 'current'
+          : 'todo'
+        : aiEvent.event_type === 'AI_REVIEWED'
+          ? 'done'
+          : 'skipped',
+      at: aiEvent?.created_at,
     },
     {
       label: failed ? '분석 실패' : '분석 완료',
@@ -86,7 +101,9 @@ export function JobStatusPanel({ report, job }: Props) {
         <ul className="rule-list">
           {RULE_GUIDE.map((r) => (
             <li key={r.code}>
-              <span className={`severity severity--${r.base}`}>{SEVERITY_LABEL[r.base]}</span>
+              <Badge tone={SEVERITY_TONE[r.base]} variant="weak">
+                {SEVERITY_LABEL[r.base]}
+              </Badge>
               <span>
                 {RISK_LABEL[r.code]}
                 <small>{r.example}</small>
@@ -97,10 +114,11 @@ export function JobStatusPanel({ report, job }: Props) {
         <p className="rule-note">같은 문장에 수치나 인증 근거가 있으면 위험도를 한 단계 낮춥니다.</p>
       </div>
 
-      <div className="notice">
-        <InfoIcon />
-        <p>현재는 규칙 기반 1차 탐지입니다. 기업 공시, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 연결됩니다.</p>
-      </div>
+      <Callout
+        tone="neutral"
+        title="2단계 검토"
+        description="규칙으로 의심 문장을 빠짐없이 찾은 뒤, AI 검토가 켜져 있으면 Claude가 문맥을 보고 다시 판단하고 수정 문안을 제안합니다. 기업 공시, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 연결됩니다."
+      />
     </aside>
   );
 }

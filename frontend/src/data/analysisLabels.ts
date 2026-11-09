@@ -1,4 +1,18 @@
-import type { Category, Severity } from '../api/client';
+import type { AiVerdict, Category, Severity } from '../api/client';
+import type { BadgeProps } from '../seed-design/ui/badge';
+
+export const AI_VERDICT: Record<AiVerdict, { label: string; tone: NonNullable<BadgeProps['tone']> }> = {
+  LIKELY_GREENWASHING: { label: '그린워싱 가능성 높음', tone: 'critical' },
+  NEEDS_EVIDENCE: { label: '근거 보완 필요', tone: 'warning' },
+  ACCEPTABLE: { label: '표현 적절', tone: 'positive' },
+};
+
+/** 위험도를 SEED Badge 색조로 나타낸다. */
+export const SEVERITY_TONE: Record<Severity, NonNullable<BadgeProps['tone']>> = {
+  HIGH: 'critical',
+  MEDIUM: 'warning',
+  LOW: 'neutral',
+};
 
 export const SEVERITY_LABEL: Record<Severity, string> = {
   HIGH: '높음',

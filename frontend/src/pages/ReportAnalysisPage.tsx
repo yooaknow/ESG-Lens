@@ -4,6 +4,9 @@ import { FindingsView } from '../components/report/FindingsView';
 import { JobStatusPanel } from '../components/report/JobStatusPanel';
 import { UploadForm, type UploadValues } from '../components/report/UploadForm';
 import { readSavedProfile } from '../hooks/useSurvey';
+import { ActionButton } from '../seed-design/ui/action-button';
+import { Callout } from '../seed-design/ui/callout';
+import { ProgressCircle } from '../seed-design/ui/progress-circle';
 
 const COMPANY_KEY = 'esg-lens:company';
 const LAST_JOB_KEY = 'esg-lens:last-job';
@@ -129,7 +132,10 @@ export function ReportAnalysisPage() {
               : '보고서를 제출하기 전에 근거 없이 과장되거나 모호한 표현이 있는지 미리 점검합니다.'}
           </p>
         </div>
-        <span className="pill">분석 기준 {job?.detector_version ?? 'rule-v0.1'}</span>
+        <span className="pill">
+          분석 기준 {job?.detector_version ?? 'rule-v0.1'}
+          {job?.ai_status === 'REVIEWED' ? ` + ${job.ai_model}` : ''}
+        </span>
       </div>
 
       <div className="layout">
@@ -138,14 +144,14 @@ export function ReportAnalysisPage() {
         ) : job?.status === 'FAILED' ? (
           <section className="card summary">
             <h2>분석하지 못했습니다</h2>
-            <p className="form-error">{job.error_message}</p>
-            <button type="button" className="btn btn--primary btn--sm" onClick={reset}>
+            <Callout tone="critical" description={job.error_message ?? '알 수 없는 오류가 발생했습니다.'} />
+            <ActionButton variant="brandSolid" size="medium" onClick={reset}>
               다른 파일로 다시 시도
-            </button>
+            </ActionButton>
           </section>
         ) : running ? (
           <section className="card summary loading-card" aria-live="polite">
-            <div className="spinner" aria-hidden="true" />
+            <ProgressCircle size="40" tone="brand" />
             <h2>보고서를 분석하고 있습니다</h2>
             <p className="muted">{job.events[job.events.length - 1]?.message ?? '분석 대기 중입니다.'}</p>
           </section>

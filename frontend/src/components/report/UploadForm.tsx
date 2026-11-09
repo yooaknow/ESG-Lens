@@ -1,4 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { ActionButton } from '../../seed-design/ui/action-button';
+import { Callout } from '../../seed-design/ui/callout';
+import { TextField, TextFieldInput } from '../../seed-design/ui/text-field';
+import { AreaBadge } from '../AreaBadge';
 import { PaperclipIcon } from '../icons';
 
 export interface UploadValues {
@@ -45,7 +49,7 @@ export function UploadForm({ defaultCompanyName, busy, error, onSubmit }: Props)
     if (!title) setTitle(picked.name.replace(/\.pdf$/i, ''));
   };
 
-  const ready = companyName.trim() && title.trim() && file && !busy;
+  const ready = Boolean(companyName.trim() && title.trim() && file && !busy);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -56,7 +60,7 @@ export function UploadForm({ defaultCompanyName, busy, error, onSubmit }: Props)
   return (
     <form className="card step-card" onSubmit={submit} aria-labelledby="upload-title">
       <div className="step-card__head">
-        <span className="area-badge area-badge--E">보고서 업로드</span>
+        <AreaBadge area="E">보고서 업로드</AreaBadge>
         <span className="step-card__count">PDF, 최대 {MAX_MB}MB</span>
       </div>
       <div className="progress-track" aria-hidden="true">
@@ -65,20 +69,21 @@ export function UploadForm({ defaultCompanyName, busy, error, onSubmit }: Props)
 
       <div className="step-card__body">
         <h2 id="upload-title" className="question__text">
-          검토할 ESG 보고서를 올려 주세요.
+          검토할 ESG 보고서를
+          <br />
+          올려 주세요
         </h2>
         <p className="question__help">
           보고서를 문장 단위로 나누어 근거 없이 과장되거나 모호한 환경 표현을 찾고, 문장마다 위험도와 판단 이유를 보여 드립니다.
         </p>
 
         <div className="form-grid">
-          <label className="form-field">
-            <span className="follow-up__label">기업명</span>
-            <input className="input" value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="예: 그린스텝테크" />
-          </label>
-          <label className="form-field">
-            <span className="follow-up__label">보고서 연도</span>
-            <select className="input" value={reportYear} onChange={(e) => setReportYear(Number(e.target.value))}>
+          <TextField label="기업명" value={companyName} onValueChange={({ value }) => setCompanyName(value)}>
+            <TextFieldInput placeholder="예: 그린스텝테크" />
+          </TextField>
+          <label className="select-field">
+            <span className="select-field__label">보고서 연도</span>
+            <select className="select-field__control" value={reportYear} onChange={(e) => setReportYear(Number(e.target.value))}>
               {YEARS.map((y) => (
                 <option key={y} value={y}>
                   {y}년
@@ -86,10 +91,11 @@ export function UploadForm({ defaultCompanyName, busy, error, onSubmit }: Props)
               ))}
             </select>
           </label>
-          <label className="form-field form-field--wide">
-            <span className="follow-up__label">보고서 제목</span>
-            <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 2025 지속가능경영보고서" />
-          </label>
+          <div className="form-grid__wide">
+            <TextField label="보고서 제목" value={title} onValueChange={({ value }) => setTitle(value)}>
+              <TextFieldInput placeholder="예: 2025 지속가능경영보고서" />
+            </TextField>
+          </div>
         </div>
 
         <label className={file ? 'dropzone has-file' : 'dropzone'}>
@@ -99,7 +105,9 @@ export function UploadForm({ defaultCompanyName, busy, error, onSubmit }: Props)
             className="sr-only"
             onChange={(e) => pickFile(e.target.files?.[0])}
           />
-          <PaperclipIcon size={20} />
+          <span className="dropzone__icon">
+            <PaperclipIcon size={20} />
+          </span>
           {file ? (
             <span>
               <strong>{file.name}</strong>
@@ -112,18 +120,14 @@ export function UploadForm({ defaultCompanyName, busy, error, onSubmit }: Props)
             </span>
           )}
         </label>
-        {(fileError || error) && (
-          <p className="form-error" role="alert">
-            {fileError ?? error}
-          </p>
-        )}
+        {(fileError || error) && <Callout tone="critical" description={fileError ?? error} />}
       </div>
 
       <div className="step-card__foot">
         <span className="step-card__hint">업로드한 원본 파일은 외부에 공개되지 않는 저장 공간에 보관됩니다.</span>
-        <button type="submit" className="btn btn--primary" disabled={!ready}>
-          {busy ? '업로드 중' : '분석 요청'} <span aria-hidden="true">→</span>
-        </button>
+        <ActionButton type="submit" variant="brandSolid" size="large" disabled={!ready} loading={busy}>
+          분석 요청
+        </ActionButton>
       </div>
     </form>
   );
