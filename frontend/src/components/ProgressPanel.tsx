@@ -114,7 +114,7 @@ export function ProgressPanel({ view, step, profileComplete, questions, excluded
       <Callout
         tone="neutral"
         title="응답 처리 방식"
-        description="선택지 응답은 정해진 규칙에 따라 K-ESG 진단항목과 연결됩니다. AI는 응답 처리에 쓰지 않고, 기업 공개 자료에서 ESG 활동 후보를 찾는 단계에 활용할 예정입니다."
+        description="질문은 대화 형식으로 보여 주지만 답은 선택지로만 받습니다. 선택지마다 K-ESG 진단항목과 대응 수준이 미리 정해져 있어 같은 상황이면 같은 결과가 나옵니다. AI는 응답 해석에 쓰지 않습니다."
       />
     </aside>
   );

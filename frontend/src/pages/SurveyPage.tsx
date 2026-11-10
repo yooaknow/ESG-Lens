@@ -1,14 +1,12 @@
 import { CompanyInfoStep } from '../components/CompanyInfoStep';
+import { InterviewChat } from '../components/InterviewChat';
 import { ProgressPanel } from '../components/ProgressPanel';
-import { QuestionStep } from '../components/QuestionStep';
 import { SummaryView } from '../components/SummaryView';
 import { useSurvey } from '../hooks/useSurvey';
 
 export function SurveyPage() {
   const survey = useSurvey();
   const { currentQuestion: question, questions, view, step } = survey;
-
-  const areaQuestions = question ? questions.filter((q) => q.area === question.area) : [];
   const isSummary = view === 'summary';
 
   return (
@@ -24,7 +22,7 @@ export function SurveyPage() {
           <p className="page__lead">
             {isSummary
               ? '선택한 응답을 K-ESG 진단항목별로 모아 보고, 보완이 필요한 항목을 확인합니다.'
-              : '질문마다 우리 회사 상황에 맞는 선택지를 고르면 응답이 K-ESG 진단항목 기준으로 정리됩니다.'}
+              : '진단 도우미가 한 번에 한 가지씩 묻고, 답은 선택지를 눌러서 고릅니다. 고른 답은 K-ESG 진단항목 기준으로 정리됩니다.'}
           </p>
         </div>
         <span className="pill">예상 소요 시간 약 10분</span>
@@ -34,18 +32,16 @@ export function SurveyPage() {
         {isSummary ? (
           <SummaryView profile={survey.profile} questions={questions} answers={survey.answers} onEdit={survey.goTo} />
         ) : question ? (
-          <QuestionStep
-            question={question}
-            number={step}
-            total={questions.length}
-            areaIndex={areaQuestions.indexOf(question) + 1}
-            areaTotal={areaQuestions.length}
-            answer={survey.answers[question.id]}
+          <InterviewChat
+            profile={survey.profile}
+            questions={questions}
+            answers={survey.answers}
+            step={step}
             savedAt={survey.savedAt}
-            isLast={step === survey.lastStep}
-            onSelect={(choiceId) => survey.selectChoice(question.id, choiceId)}
-            onValue={(key, value) => survey.setValue(question.id, key, value)}
-            onNote={(note) => survey.setNote(question.id, note)}
+            onSelect={survey.selectChoice}
+            onValue={survey.setValue}
+            onNote={survey.setNote}
+            onJump={survey.goTo}
             onPrev={survey.prev}
             onNext={survey.next}
           />
