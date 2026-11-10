@@ -1,4 +1,4 @@
-// 진단 설문과 보고서 분석 화면을 실제로 조작하면서 단계별 화면을 캡처한다.
+// 대화형 진단 설문과 보고서 분석 화면을 실제로 조작하면서 단계별 화면을 캡처한다.
 // 사용법: 프론트엔드 개발 서버와 API 서버를 켠 뒤 `npm run capture -- [화면 주소] [API 주소]`
 import { mkdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -43,6 +43,11 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, dev
 
 await mkdir(OUT_DIR, { recursive: true });
 const shoot = async (name, fullPage = true) => {
+  // 대화형 진단 화면은 대화 기록이 맨 아래(지금 질문)까지 내려간 뒤에 찍는다.
+  await page.waitForFunction(() => {
+    const log = document.querySelector('.chat');
+    return !log || log.scrollTop + log.clientHeight >= log.scrollHeight - 2;
+  });
   // 입력칸으로 스크롤이 내려간 상태에서 전체 화면을 찍으면 고정 헤더가 밀리므로 맨 위로 올린다.
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.mouse.move(0, 0); // 마지막으로 누른 요소의 마우스 올림 효과가 찍히지 않게 한다.
@@ -62,18 +67,19 @@ await shoot('01-company-info.png');
 await page.getByRole('button', { name: /진단 문항 시작/ }).click();
 
 for (const step of SCENARIO) {
-  await page.getByText(step.label, { exact: true }).click();
+  // 답은 대화 아래 '답변 선택'의 선택지로만 고른다. 고른 답은 대화 기록에도 같은 글자로 쌓이므로 선택지 영역 안에서 찾는다.
+  await page.locator('.reply-chips').getByText(step.label, { exact: true }).click();
   for (const [key, value] of Object.entries(step.numbers ?? {})) {
     await page.locator(`input[id^="fu-"][id$="-${key}"]:visible`).fill(value);
   }
-  // 선택한 선택지 아래에 펼쳐진 증빙 첨부 칸에 파일을 넣는다.
-  if (step.file) await page.locator('.seed-select-box__root[data-checked] input[type=file]').setInputFiles(step.file);
+  // 고른 답에 딸린 증빙 첨부 칸에 파일을 넣는다.
+  if (step.file) await page.locator('.composer-extra input[type=file]').setInputFiles(step.file);
   if (step.note) {
     await page.locator('.note summary').click();
     await page.locator('.note__input').fill(step.note);
   }
   if (step.shot) await shoot(step.shot);
-  await page.getByRole('button', { name: /다음 문항|응답 요약 보기/ }).click();
+  await page.getByRole('button', { name: /다음 질문|응답 요약 보기/ }).click();
 }
 
 await page.waitForSelector('#summary-title');
