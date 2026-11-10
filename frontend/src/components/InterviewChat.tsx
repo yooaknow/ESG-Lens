@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Answer, CompanyProfile, Question } from '../types';
 import { AREA_LABEL, PROFILE_FIELDS, profileLabel } from '../data/surveyData';
 import { ActionButton } from '../seed-design/ui/action-button';
@@ -57,6 +57,10 @@ export function InterviewChat(props: Props) {
   const isLast = step === questions.length;
   const savedTime = formatTime(savedAt);
   const profileText = PROFILE_FIELDS.map((f) => profileLabel(f.key, profile[f.key])).join(', ');
+
+  // 추가 설명 칸은 평소에는 접어 두어 한 화면 안에 대화와 선택지가 함께 보이게 한다.
+  const [noteOpenFor, setNoteOpenFor] = useState<string | null>(null);
+  const showNote = noteOpenFor === current.id || Boolean(answer?.note);
 
   // 새 질문이 나오거나 답이 바뀌면 대화 기록의 맨 아래(지금 질문)가 보이도록 내린다.
   // 새 말풍선이 붙거나 글꼴이 늦게 적용돼 대화 기록 높이가 바뀌면 맨 아래(지금 질문)가 보이도록 내린다.
@@ -180,6 +184,11 @@ export function InterviewChat(props: Props) {
         <div className="chat-composer__head">
           <strong id="reply-label">답변 선택</strong>
           <span>입력창 대신 선택지를 눌러 답합니다. 선택지마다 K-ESG 대응 수준이 정해져 있습니다.</span>
+          {selected && !showNote && (
+            <button type="button" className="link chat-link note-toggle" onClick={() => setNoteOpenFor(current.id)}>
+              + 추가 설명 남기기 (선택)
+            </button>
+          )}
         </div>
         <RadioChipRoot
           key={`reply-${current.id}`}
@@ -212,16 +221,20 @@ export function InterviewChat(props: Props) {
           </div>
         )}
 
-        {selected && (
-          <details key={`note-${current.id}`} className="note" open={Boolean(answer?.note)}>
-            <summary>추가 설명 남기기 (선택, 분류에는 쓰지 않음)</summary>
-            <TextField label="추가 설명" value={answer?.note ?? ''} onValueChange={({ value }) => props.onNote(current.id, value)}>
+        {selected && showNote && (
+          <div key={`note-${current.id}`} className="note">
+            <TextField
+              label="추가 설명 (선택, 분류에는 쓰지 않음)"
+              value={answer?.note ?? ''}
+              onValueChange={({ value }) => props.onNote(current.id, value)}
+            >
               <TextFieldTextarea
                 className="note__input"
+                autoFocus={!answer?.note}
                 placeholder="선택지만으로 설명하기 어려운 상황이 있다면 적어 주세요. 담당자 확인용 메모로만 저장됩니다."
               />
             </TextField>
-          </details>
+          </div>
         )}
       </div>
 

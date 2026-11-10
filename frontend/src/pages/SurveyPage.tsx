@@ -10,7 +10,8 @@ export function SurveyPage() {
   const isSummary = view === 'summary';
 
   return (
-    <main className="page">
+    // 진단 중에는 페이지가 스크롤되지 않고 한 화면 안에 모두 보이도록 높이를 맞춘다. 응답 요약은 길어서 평소처럼 스크롤한다.
+    <main className={isSummary ? 'page' : 'page page--fit'}>
       <div className="page__head">
         <div>
           <p className="breadcrumb">
