@@ -75,7 +75,7 @@ for (const step of SCENARIO) {
   // 고른 답에 딸린 증빙 첨부 칸에 파일을 넣는다.
   if (step.file) await page.locator('.composer-extra input[type=file]').setInputFiles(step.file);
   if (step.note) {
-    await page.locator('.note summary').click();
+    await page.getByRole('button', { name: /추가 설명 남기기/ }).click();
     await page.locator('.note__input').fill(step.note);
   }
   if (step.shot) await shoot(step.shot);
