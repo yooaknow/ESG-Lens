@@ -18,6 +18,23 @@ export function findChoice(question: Question, answer: Answer | undefined): Choi
   return question.choices.find((c) => c.id === answer.choiceId) ?? null;
 }
 
+/** 선택지에 딸린 후속 입력값(수치, 증빙 파일)을 사람이 읽는 문장 조각으로 바꾼다. */
+export function answerDetails(question: Question, answer: Answer | undefined): string[] {
+  const choice = findChoice(question, answer);
+  if (!answer || !choice) return [];
+  return (choice.followUps ?? []).flatMap((f) => {
+    const v = answer.values[f.key];
+    if (!v) return [];
+    if (f.kind === 'number') {
+      // tCO2eq, MWh 같은 영문 단위만 띄어 쓰고 %, 건, 시간은 붙여 쓴다.
+      const unit = /[A-Za-z]/.test(f.unit) ? ` ${f.unit}` : f.unit;
+      return [`${f.label} ${Number(v).toLocaleString('ko-KR')}${unit}`];
+    }
+    if (f.kind === 'evidence') return [`첨부: ${v}`];
+    return [v];
+  });
+}
+
 export function summarize(questions: Question[], answers: Record<string, Answer>) {
   const areas: AreaSummary[] = AREA_ORDER.map((area) => {
     const rows = questions

@@ -1,10 +1,11 @@
 import type { Answer, CompanyProfile, Question, Readiness } from '../types';
 import { AREA_LABEL, PROFILE_FIELDS, READINESS_LABEL, profileLabel } from '../data/surveyData';
 import { ActionButton } from '../seed-design/ui/action-button';
-import { Badge, type BadgeProps } from '../seed-design/ui/badge';
+import { Badge } from '../seed-design/ui/badge';
 import { Callout } from '../seed-design/ui/callout';
-import { buildExportPayload, summarize } from '../utils/summary';
+import { answerDetails, buildExportPayload, summarize } from '../utils/summary';
 import { AreaBadge } from './AreaBadge';
+import { ReadinessBadge } from './ReadinessBadge';
 
 interface Props {
   profile: CompanyProfile;
@@ -15,38 +16,12 @@ interface Props {
 
 const STAT_ORDER: Readiness[] = ['READY', 'PARTIAL', 'NONE', 'UNKNOWN'];
 
-const READINESS_TONE: Record<Readiness, NonNullable<BadgeProps['tone']>> = {
-  READY: 'positive',
-  PARTIAL: 'warning',
-  NONE: 'critical',
-  UNKNOWN: 'neutral',
-};
-
 const NEXT_ACTION: Record<Readiness, string> = {
   READY: '',
   PARTIAL: '',
   NONE: '대응 계획을 세우고 담당자를 지정해야 하는 항목입니다.',
   UNKNOWN: '담당 부서에 현황을 확인한 뒤 응답을 수정해 주세요.',
 };
-
-function describeValues(question: Question, answer: Answer | undefined) {
-  if (!answer) return '-';
-  const choice = question.choices.find((c) => c.id === answer.choiceId);
-  const parts = (choice?.followUps ?? [])
-    .map((f) => {
-      const v = answer.values[f.key];
-      if (!v) return null;
-      if (f.kind === 'number') {
-        // tCO2eq, MWh 같은 영문 단위만 띄어 쓰고 %, 건, 시간은 붙여 쓴다.
-        const unit = /[A-Za-z]/.test(f.unit) ? ` ${f.unit}` : f.unit;
-        return `${f.label} ${Number(v).toLocaleString('ko-KR')}${unit}`;
-      }
-      if (f.kind === 'evidence') return `첨부: ${v}`;
-      return v;
-    })
-    .filter(Boolean);
-  return parts.length ? parts.join(', ') : '-';
-}
 
 export function SummaryView({ profile, questions, answers, onEdit }: Props) {
   const { areas, counts, answered, total, priority } = summarize(questions, answers);
@@ -126,12 +101,10 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
                       </button>
                     </td>
                     <td>{choice?.label ?? '미응답'}</td>
-                    <td className="muted">{describeValues(question, answer)}</td>
+                    <td className="muted">{answerDetails(question, answer).join(', ') || '-'}</td>
                     <td>
                       {choice ? (
-                        <Badge tone={READINESS_TONE[choice.readiness]} variant="weak">
-                          {READINESS_LABEL[choice.readiness]}
-                        </Badge>
+                        <ReadinessBadge readiness={choice.readiness} />
                       ) : (
                         <Badge tone="neutral" variant="outline">
                           미응답
@@ -152,9 +125,7 @@ export function SummaryView({ profile, questions, answers, onEdit }: Props) {
           <ul>
             {priority.map(({ question, choice }) => (
               <li key={question.id}>
-                <Badge tone={READINESS_TONE[choice!.readiness]} variant="weak">
-                  {READINESS_LABEL[choice!.readiness]}
-                </Badge>
+                <ReadinessBadge readiness={choice!.readiness} />
                 <span className="priority__item">{question.kesgItem}</span>
                 <span className="muted">{NEXT_ACTION[choice!.readiness]}</span>
               </li>
