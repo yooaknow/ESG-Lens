@@ -37,8 +37,11 @@ uvicorn app.main:app --port 8000
 - 당근의 공개 디자인 시스템 [SEED Design](https://github.com/daangn/seed-design)(Apache-2.0)의 토큰과 React 컴포넌트를 사용합니다. 버튼, 칩, 선택 상자, 입력창, 배지, 안내 상자는 공식 스니펫(`frontend/src/seed-design/ui`)을 그대로 가져왔습니다.
 - 브랜드 색만 당근 주황 대신 ESGOOD 초록(SEED green 팔레트)으로 바꿨습니다.
 
-### 3. K-ESG 기반 선택지 진단 설문 (`frontend`)
+### 3. K-ESG 기반 선택지형 대화 진단 (`frontend`)
 
+- 질문은 진단 도우미가 대화 형식으로 하나씩 묻고, 답은 아래 '답변 선택'의 선택지를 눌러서만 고릅니다. 자유 입력창은 두지 않습니다.
+- 고른 답 아래에 미리 정해 둔 대응 수준이 바로 표시되고, 지난 답은 대화 기록에서 '답 바꾸기'로 다시 고를 수 있습니다.
+- 자유 입력 대화형과 선택지 방식을 비교해 이 방식으로 정한 이유는 [진단 입력 방식 결정](docs/survey-method-decision.md)에 정리했습니다.
 - 업종, 상장 여부, 상시 근로자 수, 대기업 협력사 여부에 따라 문항이 달라집니다.
 - 문항마다 K-ESG 진단항목을 연결하고, 선택지별 대응 수준(준비됨, 보완 필요, 미대응, 확인 필요)을 정해 두었습니다.
 - 응답은 브라우저에 임시저장되고, 응답 요약 화면에서 JSON으로 내보낼 수 있습니다.
@@ -61,6 +64,7 @@ ESG-Lens/
 │  ├─ src/seed-design/      SEED Design 공식 스니펫
 │  ├─ src/api/              API 요청 모듈
 │  └─ scripts/              실행 화면 캡처 스크립트
+├─ docs/survey-method-decision.md  진단 입력 방식 결정 이유
 └─ docs/screenshots/        실행 화면 캡처
 ```
 
@@ -107,9 +111,9 @@ npm run dev
 | --- | --- |
 | ![보고서 업로드](docs/screenshots/05-report-upload.png) | ![분석 결과](docs/screenshots/06-analysis-result.png) |
 
-| API 문서 | 진단 설문 |
+| API 문서 | 대화형 진단 설문 |
 | --- | --- |
-| ![API 문서](docs/screenshots/07-api-docs.png) | ![진단 설문](docs/screenshots/02-survey-environment.png) |
+| ![API 문서](docs/screenshots/07-api-docs.png) | ![대화형 진단 설문](docs/screenshots/02-survey-environment.png) |
 
 ## 다음 작업
 
