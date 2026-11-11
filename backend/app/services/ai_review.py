@@ -21,13 +21,15 @@ import json
 import logging
 import os
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypeVar
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 logger = logging.getLogger(__name__)
+T = TypeVar("T")
 
 DEFAULT_BASE_URL = "https://api.upstage.ai/v1"
 DEFAULT_MODEL = "solar-pro4"
@@ -174,10 +176,12 @@ def _invalid_output() -> ReviewUnavailable:
     return ReviewUnavailable("AI_INVALID_OUTPUT", "AI 검토 응답 형식이 올바르지 않습니다.")
 
 
-class SolarReviewer:
-    """OpenAI 호환 Chat Completions API로 Solar 모델을 불러 의심 문장을 검토한다.
+class SolarChatClient:
+    """OpenAI 호환 Chat Completions API로 Solar 모델을 부르는 공통 부분.
 
-    client를 넘기면 그 클라이언트를 쓰고(테스트용), 없으면 검토할 때마다 새로 만들고 닫는다.
+    구조화 출력(JSON 스키마) 요청을 만들고, 429와 5xx는 다시 보내며, 실패를 ReviewUnavailable로 바꾼다.
+    문장 검토(SolarReviewer)와 증빙 검토(evidence_review.SolarEvidenceReviewer)가 함께 쓴다.
+    client를 넘기면 그 클라이언트를 쓰고(테스트용), 없으면 호출할 때마다 새로 만들고 닫는다.
     """
 
     def __init__(
@@ -200,33 +204,25 @@ class SolarReviewer:
         self.max_retries = max_retries
         self.retry_backoff = retry_backoff
 
-    def review(self, candidates: list[ReviewCandidate], context: ReviewContext) -> list[SentenceReview]:
+    def _with_client(self, call: Callable[[httpx.Client], T]) -> T:
         if not self.api_key:
             raise ReviewUnavailable("AI_AUTH", "AI 검토용 API 키가 설정되어 있지 않습니다. UPSTAGE_API_KEY를 확인해 주세요.")
         if self.client is not None:
-            return self._review_all(self.client, candidates, context)
+            return call(self.client)
         with httpx.Client(timeout=REQUEST_TIMEOUT) as client:
-            return self._review_all(client, candidates, context)
+            return call(client)
 
-    def _review_all(
-        self, client: httpx.Client, candidates: list[ReviewCandidate], context: ReviewContext
-    ) -> list[SentenceReview]:
-        results: list[SentenceReview] = []
-        for start in range(0, len(candidates), MAX_BATCH):
-            results.extend(self._review_batch(client, candidates[start : start + MAX_BATCH], context))
-        return results
-
-    def _request_body(self, batch: list[ReviewCandidate], context: ReviewContext) -> dict[str, Any]:
+    def _request_body(self, system: str, user: str, schema_name: str, schema: dict[str, Any]) -> dict[str, Any]:
         body: dict[str, Any] = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": build_user_message(batch, context)},
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
             ],
             "max_tokens": MAX_OUTPUT_TOKENS,
             "response_format": {
                 "type": "json_schema",
-                "json_schema": {"name": "sentence_reviews", "strict": True, "schema": REVIEW_SCHEMA},
+                "json_schema": {"name": schema_name, "strict": True, "schema": schema},
             },
         }
         if self.reasoning_effort:
@@ -254,10 +250,11 @@ class SolarReviewer:
             time.sleep(self.retry_backoff * (2**attempt))
         raise AssertionError("재시도 반복문은 응답을 돌려주거나 예외를 던지고 끝난다.")
 
-    def _review_batch(
-        self, client: httpx.Client, batch: list[ReviewCandidate], context: ReviewContext
-    ) -> list[SentenceReview]:
-        response = self._post(client, self._request_body(batch, context))
+    def _complete_json(
+        self, client: httpx.Client, system: str, user: str, schema_name: str, schema: dict[str, Any]
+    ) -> str:
+        """요청을 보내고 모델이 낸 JSON 문자열(content)을 돌려준다. 형식 검증은 부르는 쪽이 한다."""
+        response = self._post(client, self._request_body(system, user, schema_name, schema))
 
         status = response.status_code
         if status in (401, 403):
@@ -282,13 +279,36 @@ class SolarReviewer:
         finish_reason = choice.get("finish_reason")
 
         if message.get("refusal") or finish_reason == "content_filter":
-            raise ReviewUnavailable("AI_REFUSED", "AI가 이 문장들의 검토를 거절했습니다.")
+            raise ReviewUnavailable("AI_REFUSED", "AI가 이 요청의 검토를 거절했습니다.")
         if finish_reason == "length":
             raise ReviewUnavailable("AI_TRUNCATED", "AI 검토 응답이 길어 중간에 끊겼습니다.")
 
         content = message.get("content")
         if not isinstance(content, str) or not content.strip():
             raise ReviewUnavailable("AI_EMPTY", "AI 검토 응답이 비어 있습니다.")
+        return content
+
+
+class SolarReviewer(SolarChatClient):
+    """규칙이 찾은 의심 문장을 Solar 모델로 다시 검토한다."""
+
+    def review(self, candidates: list[ReviewCandidate], context: ReviewContext) -> list[SentenceReview]:
+        return self._with_client(lambda client: self._review_all(client, candidates, context))
+
+    def _review_all(
+        self, client: httpx.Client, candidates: list[ReviewCandidate], context: ReviewContext
+    ) -> list[SentenceReview]:
+        results: list[SentenceReview] = []
+        for start in range(0, len(candidates), MAX_BATCH):
+            results.extend(self._review_batch(client, candidates[start : start + MAX_BATCH], context))
+        return results
+
+    def _review_batch(
+        self, client: httpx.Client, batch: list[ReviewCandidate], context: ReviewContext
+    ) -> list[SentenceReview]:
+        content = self._complete_json(
+            client, SYSTEM_PROMPT, build_user_message(batch, context), "sentence_reviews", REVIEW_SCHEMA
+        )
         try:
             parsed = _ReviewBatch.model_validate_json(content)
         except ValidationError as exc:
@@ -298,8 +318,19 @@ class SolarReviewer:
         return [r for r in parsed.reviews if r.sentence_index in expected]
 
 
-def _api_key_from_env() -> str | None:
+def api_key_from_env() -> str | None:
     return next((value for name in API_KEY_ENV if (value := os.getenv(name))), None)
+
+
+def solar_options_from_env() -> dict[str, Any]:
+    """환경변수에서 Solar 호출 설정(키, 주소, 모델, 추론 강도, temperature)을 읽는다."""
+    return {
+        "api_key": api_key_from_env(),
+        "base_url": os.getenv(BASE_URL_ENV) or DEFAULT_BASE_URL,
+        "model": os.getenv(MODEL_ENV) or DEFAULT_MODEL,
+        "reasoning_effort": os.getenv(REASONING_EFFORT_ENV) or DEFAULT_REASONING_EFFORT,
+        "temperature": _temperature_from_env(),
+    }
 
 
 def build_reviewer(mode: str) -> Reviewer | None:
@@ -307,16 +338,10 @@ def build_reviewer(mode: str) -> Reviewer | None:
     mode = mode.lower()
     if mode == "off":
         return None
-    api_key = _api_key_from_env()
-    if mode == "auto" and not api_key:
+    options = solar_options_from_env()
+    if mode == "auto" and not options["api_key"]:
         return None
-    return SolarReviewer(
-        api_key=api_key,
-        base_url=os.getenv(BASE_URL_ENV) or DEFAULT_BASE_URL,
-        model=os.getenv(MODEL_ENV) or DEFAULT_MODEL,
-        reasoning_effort=os.getenv(REASONING_EFFORT_ENV) or DEFAULT_REASONING_EFFORT,
-        temperature=_temperature_from_env(),
-    )
+    return SolarReviewer(**options)
 
 
 def _temperature_from_env() -> float | None:
