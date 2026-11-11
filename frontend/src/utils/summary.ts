@@ -1,4 +1,4 @@
-import type { Answer, Area, CompanyProfile, CriteriaItem, ItemResult, Status } from '../types';
+import type { Answer, Area, CompanyProfile, CriteriaItem, EvidenceVerdict, ItemResult, Status } from '../types';
 import { CRITERIA_VERSION } from '../data/criteria';
 import { AREA_ORDER, STATUS_ORDER } from '../data/surveyData';
 import { NONE_FACT } from './judge';
@@ -58,6 +58,13 @@ export function summarize(items: CriteriaItem[], answers: Record<string, Answer>
   };
 }
 
+export const EVIDENCE_TAG: Record<EvidenceVerdict, string> = {
+  MET: 'AI 확인',
+  PARTIAL: 'AI: 일부 요건 없음',
+  NOT_MET: 'AI: 요건 없음',
+  WRONG_DOCUMENT: 'AI: 다른 서류',
+};
+
 export const percent = (rate: number | null) => (rate === null ? '-' : `${Math.round(rate * 100)}%`);
 
 /** 대화 기록의 내 답 말풍선에 보여 줄 내용: 체크한 증빙, 사실 확인, 추가 질문, 숫자 입력 */
@@ -74,7 +81,14 @@ export function answerDetails(item: CriteriaItem, answer: Answer | undefined): s
   }
   const extra = item.extra?.choices.find((c) => c.id === answer.extra);
   if (item.extra && extra && item.extra.appliesTo.includes(answer.choiceId)) lines.push(`${item.extra.text} ${extra.label}`);
-  const held = item.checks.filter((c) => answer.checks.includes(c.id)).map((c) => c.label);
+  const held = item.checks
+    .filter((c) => answer.checks.includes(c.id))
+    .map((c) => {
+      const ev = answer.evidence?.[c.id];
+      if (!ev || ev.status !== 'COMPLETED' || !ev.result) return c.label;
+      const tag = EVIDENCE_TAG[ev.result.verdict];
+      return `${c.label}(${ev.applied ? tag : `${tag}, 미반영`})`;
+    });
   if (held.length) lines.push(`있는 증빙: ${held.join(', ')}`);
   for (const field of item.numbers ?? []) {
     const v = answer.values[field.key];
@@ -96,7 +110,20 @@ export function buildPayload(
     answers: Object.fromEntries(
       Object.entries(answers).map(([id, a]) => [
         id,
-        { choice_id: a.choiceId, checks: a.checks, facts: a.facts, extra: a.extra ?? null, values: a.values, note: a.note ?? '' },
+        {
+          choice_id: a.choiceId,
+          checks: a.checks,
+          facts: a.facts,
+          extra: a.extra ?? null,
+          values: a.values,
+          note: a.note ?? '',
+          evidence: Object.fromEntries(
+            Object.entries(a.evidence ?? {}).map(([checkId, ev]) => [
+              checkId,
+              { review_id: ev.reviewId, verdict: ev.result?.verdict ?? null, applied: ev.applied },
+            ]),
+          ),
+        },
       ]),
     ),
     results: items.map((item) => ({

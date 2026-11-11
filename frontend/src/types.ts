@@ -16,6 +16,8 @@ export type Listing = 'LISTED' | 'UNLISTED';
 export type ClientType = 'DOMESTIC_AUTO' | 'GLOBAL_AUTO' | 'ELECTRONICS' | 'OTHER';
 
 export interface CompanyProfile {
+  /** 회사명. AI 증빙 검토에서 서류의 회사명과 대조한다. */
+  name: string | null;
   industry: Industry | null;
   employees: EmployeeRange | null;
   listing: Listing | null;
@@ -28,7 +30,7 @@ export interface ProfileOption {
 }
 
 export interface ProfileField {
-  key: keyof CompanyProfile;
+  key: Exclude<keyof CompanyProfile, 'name'>;
   label: string;
   help: string;
   options: ProfileOption[];
@@ -62,6 +64,8 @@ export interface EvidenceCheck {
   required?: boolean;
   /** 여러 하위 항목으로 나눠 판정하는 문항에서 이 증빙이 속한 하위 항목 */
   part?: string;
+  /** 파일을 올리면 AI가 요건과 대조하는 증빙 (MVP 서류 5종) */
+  reviewable?: boolean;
 }
 
 export interface FactCheck {
@@ -136,6 +140,40 @@ export interface CriteriaItem {
   note?: string;
 }
 
+/** AI 증빙 검토 결과. AI는 요건마다 읽은 내용을 표시하고, 충족 여부는 서버 규칙이 정한다. */
+export type EvidenceVerdict = 'MET' | 'PARTIAL' | 'NOT_MET' | 'WRONG_DOCUMENT';
+export type EvidenceReviewStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
+
+export interface EvidenceRequirementResult {
+  id: string;
+  label: string;
+  status: 'MET' | 'NOT_MET' | 'UNCLEAR';
+  detail: string;
+  location: string;
+}
+
+export interface EvidenceResult {
+  verdict: EvidenceVerdict;
+  document_type_ok: boolean;
+  detected_document: string;
+  company_name_found: string | null;
+  company_match: 'MATCH' | 'MISMATCH' | 'NOT_FOUND' | 'NOT_CHECKED';
+  period: string | null;
+  requirements: EvidenceRequirementResult[];
+  summary: string;
+  notes: string[];
+}
+
+export interface EvidenceState {
+  reviewId: string;
+  status: EvidenceReviewStatus;
+  fileNames: string[];
+  result: EvidenceResult | null;
+  errorMessage: string | null;
+  /** 사용자가 검토 결과를 판정에 반영했는지. AI가 혼자 상태를 확정하지 않도록 반영은 사용자가 고른다. */
+  applied: boolean;
+}
+
 export interface Answer {
   choiceId: string;
   /** 갖고 있다고 체크한 증빙 id */
@@ -146,6 +184,8 @@ export interface Answer {
   /** 숫자 입력값 */
   values: Record<string, string>;
   note?: string;
+  /** 증빙 id별 AI 서류 검토 */
+  evidence?: Record<string, EvidenceState>;
 }
 
 export interface ItemResult {
@@ -159,6 +199,10 @@ export interface ItemResult {
   naReason?: string;
   /** 보유 연수, 재해율처럼 함께 보여 줄 값 */
   level?: string;
+  /** 확인됨의 근거: AI가 서류로 확인한 것인지, 체크만 한 자가 응답인지 */
+  basis?: 'AI' | 'MIXED' | 'SELF';
+  /** 판정에 반영한 AI 증빙 검토에서 빠진 요건 */
+  aiNotes?: string[];
 }
 
 export type View = 'survey' | 'summary';

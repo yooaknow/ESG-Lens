@@ -104,7 +104,7 @@ export function ProgressPanel({ view, step, profileComplete, items, answers, res
       <Callout
         tone="neutral"
         title="판정 방식"
-        description="질문은 대화로 보여 주고 답은 선택지와 증빙 체크로만 받습니다. 상태는 판정 기준표의 규칙으로 정하며 AI는 판정에 쓰지 않습니다."
+        description="상태는 판정 기준표의 규칙으로 정합니다. 서류를 올리면 AI가 요건별로 읽은 내용을 표시하고, 반영할지는 직접 고릅니다."
       />
     </aside>
   );

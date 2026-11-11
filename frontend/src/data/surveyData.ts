@@ -87,10 +87,10 @@ export const PROFILE_FIELDS: ProfileField[] = [
 ];
 
 export function isProfileComplete(profile: CompanyProfile): boolean {
-  return PROFILE_FIELDS.every((field) => profile[field.key] !== null);
+  return Boolean(profile.name?.trim()) && PROFILE_FIELDS.every((field) => profile[field.key] !== null);
 }
 
-export function profileLabel(field: keyof CompanyProfile, value: string | null): string {
+export function profileLabel(field: ProfileField['key'], value: string | null): string {
   const def = PROFILE_FIELDS.find((f) => f.key === field);
   return def?.options.find((o) => o.value === value)?.label ?? '-';
 }

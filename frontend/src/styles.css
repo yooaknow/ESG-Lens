@@ -719,6 +719,138 @@ body {
   margin-top: 16px;
 }
 
+/* AI 증빙 검토 카드 */
+.evidence-review {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-inner);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+}
+
+.evidence-review.is-MET {
+  border: 1px solid var(--seed-color-stroke-brand-weak);
+}
+
+.evidence-review.is-PARTIAL {
+  border: 1px solid var(--seed-color-palette-yellow-400, var(--border-strong));
+}
+
+.evidence-review.is-NOT_MET,
+.evidence-review.is-WRONG_DOCUMENT {
+  border: 1px solid var(--seed-color-palette-red-300, var(--border-strong));
+}
+
+.evidence-review__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.evidence-review__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  font-size: 13px;
+}
+
+.evidence-review__title strong {
+  color: var(--brand-fg);
+}
+
+.evidence-review__title span {
+  color: var(--text-sub);
+}
+
+.evidence-review__hint,
+.evidence-review__meta,
+.evidence-review__error p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.evidence-review__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.evidence-review__verdict {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.evidence-review__verdict .seed-badge__root {
+  flex-shrink: 0;
+}
+
+.evidence-review__reqs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.evidence-review__reqs li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 6px;
+}
+
+.evidence-review__reqs small {
+  color: var(--muted);
+}
+
+.evidence-review__mark {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.evidence-review__reqs .is-MET .evidence-review__mark {
+  color: var(--seed-color-fg-positive);
+}
+
+.evidence-review__reqs .is-NOT_MET .evidence-review__mark {
+  color: var(--seed-color-fg-critical);
+}
+
+.evidence-review__reqs .is-UNCLEAR .evidence-review__mark {
+  color: var(--muted);
+}
+
+.evidence-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.file-button--small {
+  height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+
+.status-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 /* 문안 검사 입력 */
 .mode-switch {
   margin-top: 18px;

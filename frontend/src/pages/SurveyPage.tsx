@@ -55,6 +55,9 @@ export function SurveyPage() {
             onExtra={survey.setExtra}
             onValue={survey.setValue}
             onNote={survey.setNote}
+            onUploadEvidence={survey.uploadEvidence}
+            onApplyEvidence={survey.applyEvidence}
+            onRemoveEvidence={survey.removeEvidence}
             onJump={survey.goTo}
             onPrev={survey.prev}
             onNext={survey.next}

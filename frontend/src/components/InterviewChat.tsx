@@ -10,9 +10,10 @@ import { TextField, TextFieldTextarea } from '../seed-design/ui/text-field';
 import { NONE_FACT, needsEvidence } from '../utils/judge';
 import { answerDetails } from '../utils/summary';
 import { AreaBadge } from './AreaBadge';
+import { EvidenceReview } from './EvidenceReview';
 import { LeafIcon } from './icons';
 import { NumberInput } from './NumberInput';
-import { StatusBadge } from './StatusBadge';
+import { BasisBadge, StatusBadge } from './StatusBadge';
 
 interface Props {
   profile: CompanyProfile;
@@ -29,6 +30,9 @@ interface Props {
   onExtra: (itemId: string, extraId: string) => void;
   onValue: (itemId: string, key: string, value: string) => void;
   onNote: (itemId: string, note: string) => void;
+  onUploadEvidence: (itemId: string, checkId: string, files: File[]) => void;
+  onApplyEvidence: (itemId: string, checkId: string, applied: boolean) => void;
+  onRemoveEvidence: (itemId: string, checkId: string) => void;
   onJump: (step: number) => void;
   onPrev: () => void;
   onNext: () => void;
@@ -201,6 +205,7 @@ export function InterviewChat(props: Props) {
                     </div>
                     <div className="chat-meta">
                       <StatusBadge status={r.status} prefix="판정: " />
+                      {r.status === 'CONFIRMED' && <BasisBadge basis={r.basis} />}
                       {!isCurrent && (
                         <button type="button" className="link chat-link" onClick={() => props.onJump(number)}>
                           답 바꾸기
@@ -323,6 +328,19 @@ export function InterviewChat(props: Props) {
                   </div>
                 ))
               : evidenceChips(current.checks)}
+            {current.checks
+              .filter((c) => c.reviewable)
+              .map((check) => (
+                <EvidenceReview
+                  key={check.id}
+                  itemId={current.id}
+                  check={check}
+                  evidence={answer?.evidence?.[check.id]}
+                  onUpload={(files) => props.onUploadEvidence(current.id, check.id, files)}
+                  onApply={(applied) => props.onApplyEvidence(current.id, check.id, applied)}
+                  onRemove={() => props.onRemoveEvidence(current.id, check.id)}
+                />
+              ))}
             {current.numbers && (
               <div className="number-fields">
                 {current.numbers.map((field) => (

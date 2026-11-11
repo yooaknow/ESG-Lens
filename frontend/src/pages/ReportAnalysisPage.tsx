@@ -159,7 +159,12 @@ export function ReportAnalysisPage() {
             <p className="muted">{job.events[job.events.length - 1]?.message ?? '분석 대기 중입니다.'}</p>
           </section>
         ) : (
-          <UploadForm defaultCompanyName={storedCompany?.name ?? ''} busy={busy} error={error} onSubmit={submit} />
+          <UploadForm
+            defaultCompanyName={storedCompany?.name ?? readSavedProfile().name ?? ''}
+            busy={busy}
+            error={error}
+            onSubmit={submit}
+          />
         )}
         <JobStatusPanel report={report} job={job} />
       </div>

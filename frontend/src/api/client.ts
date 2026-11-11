@@ -1,3 +1,5 @@
+import type { EvidenceResult, EvidenceReviewStatus } from '../types';
+
 export type JobStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 export type Severity = 'HIGH' | 'MEDIUM' | 'LOW';
 export type Category = 'E' | 'S' | 'G' | 'ETC';
@@ -26,6 +28,21 @@ export interface Report {
   source_type?: SourceType;
 }
 
+export interface EvidenceReviewResponse {
+  id: string;
+  item_id: string;
+  check_id: string;
+  doc_label: string;
+  status: EvidenceReviewStatus;
+  files: Array<{ name: string; pages: number; text_source: 'PDF_TEXT' | 'DOCUMENT_PARSE' | 'NONE' }>;
+  result: EvidenceResult | null;
+  model: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
 export type SurveyStatus = 'CONFIRMED' | 'PARTIAL' | 'NOT_BUILT' | 'NOT_APPLICABLE' | 'NEEDS_CHECK';
 
 export interface SurveyResponseBody {
@@ -33,7 +50,15 @@ export interface SurveyResponseBody {
   profile: Record<string, string | null>;
   answers: Record<
     string,
-    { choice_id: string; checks: string[]; facts: string[]; extra: string | null; values: Record<string, string>; note: string }
+    {
+      choice_id: string;
+      checks: string[];
+      facts: string[];
+      extra: string | null;
+      values: Record<string, string>;
+      note: string;
+      evidence: Record<string, { review_id: string; verdict: string | null; applied: boolean }>;
+    }
   >;
   results: Array<{ item_id: string; status: SurveyStatus | null; reason: string }>;
 }
@@ -141,6 +166,24 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  uploadEvidence: (payload: {
+    itemId: string;
+    checkId: string;
+    files: File[];
+    companyName?: string | null;
+    surveyResponseId?: string | null;
+  }) => {
+    const form = new FormData();
+    form.append('item_id', payload.itemId);
+    form.append('check_id', payload.checkId);
+    payload.files.forEach((f) => form.append('files', f));
+    if (payload.companyName) form.append('company_name', payload.companyName);
+    if (payload.surveyResponseId) form.append('survey_response_id', payload.surveyResponseId);
+    return request<EvidenceReviewResponse>('/evidence-reviews', { method: 'POST', body: form });
+  },
+
+  getEvidenceReview: (id: string) => request<EvidenceReviewResponse>(`/evidence-reviews/${id}`),
+
   createCompany: (payload: { name: string; industry?: string | null; listing?: string | null; employees?: string | null }) =>
     request<Company>('/companies', {
       method: 'POST',

@@ -6,8 +6,11 @@
  *    사용자가 비적용을 직접 고를 수는 없다.
  * 3. 그 밖에는 갖고 있다고 체크한 증빙으로 정한다.
  *    필수 증빙을 모두 갖추면 확인됨, 일부만 있으면 부분확인, 하나도 없으면 항목별로 정한 상태다.
+ * 4. 서류를 올려 AI 증빙 검토를 받고 그 결과를 사용자가 반영하면, 체크 대신 검토 결과를 쓴다.
+ *    요건을 모두 갖춘 서류만 증빙으로 인정하고, 일부만 갖추면 부분확인의 근거로만 쓴다.
+ *    AI는 요건별로 읽은 내용만 표시하고, 판정은 여기의 규칙이 한다.
  */
-import type { Answer, CompanyProfile, CriteriaItem, ItemResult, Status } from '../types';
+import type { Answer, CompanyProfile, CriteriaItem, EvidenceState, ItemResult, Status } from '../types';
 import { STATUS_AS, hasThirtyOrMore } from '../data/surveyData';
 
 export const NONE_FACT = 'none';
@@ -15,6 +18,45 @@ export const NONE_FACT = 'none';
 const pending = (itemId: string): ItemResult => ({ itemId, status: null, reason: '', missing: [] });
 
 const requiredLabels = (item: CriteriaItem) => item.checks.filter((c) => c.required).map((c) => c.label);
+
+/** 판정에 반영한 AI 검토 결과 (완료되고 사용자가 반영한 것만) */
+export function appliedEvidence(answer: Answer | undefined, checkId: string): EvidenceState | null {
+  const ev = answer?.evidence?.[checkId];
+  return ev && ev.applied && ev.status === 'COMPLETED' && ev.result ? ev : null;
+}
+
+interface HeldEvidence {
+  /** 증빙으로 인정하는 것: 체크만 한 것(자가 응답)과 AI가 요건 충족을 확인한 것 */
+  held: Set<string>;
+  /** AI 검토에서 일부 요건만 갖춘 것. 확인됨 근거는 아니고 부분확인 근거로만 쓴다 */
+  partial: Set<string>;
+  aiVerified: Set<string>;
+  notes: string[];
+}
+
+function heldEvidence(item: CriteriaItem, answer: Answer): HeldEvidence {
+  const out: HeldEvidence = { held: new Set(), partial: new Set(), aiVerified: new Set(), notes: [] };
+  for (const checkId of answer.checks) {
+    const ev = appliedEvidence(answer, checkId);
+    if (!ev || !ev.result) {
+      out.held.add(checkId);
+      continue;
+    }
+    const label = item.checks.find((c) => c.id === checkId)?.label ?? checkId;
+    const unmet = ev.result.requirements.filter((r) => r.status !== 'MET').map((r) => r.detail || r.label);
+    if (ev.result.verdict === 'MET') {
+      out.held.add(checkId);
+      out.aiVerified.add(checkId);
+    } else if (ev.result.verdict === 'PARTIAL') {
+      out.partial.add(checkId);
+      out.notes.push(`${label}: ${unmet.join(' ')}`);
+    } else {
+      const why = ev.result.verdict === 'WRONG_DOCUMENT' ? '요구한 서류가 아니거나 회사명이 다릅니다.' : unmet.join(' ');
+      out.notes.push(`${label}: ${why}`);
+    }
+  }
+  return out;
+}
 
 function levelText(item: CriteriaItem, answer: Answer): string | undefined {
   const parts: string[] = [];
@@ -30,7 +72,7 @@ function levelText(item: CriteriaItem, answer: Answer): string | undefined {
 }
 
 function evaluateParts(item: CriteriaItem, answer: Answer): Omit<ItemResult, 'itemId'> {
-  const checked = new Set(answer.checks);
+  const checked = heldEvidence(item, answer).held;
   const notes: string[] = [];
   const missing: string[] = [];
   const statuses: Status[] = [];
@@ -65,27 +107,40 @@ function evaluateParts(item: CriteriaItem, answer: Answer): Omit<ItemResult, 'it
 function evaluateChecks(item: CriteriaItem, answer: Answer, choiceLabel: string): Omit<ItemResult, 'itemId'> {
   if (item.parts) return evaluateParts(item, answer);
 
-  const checked = new Set(answer.checks);
+  const { held: checked, partial, aiVerified, notes } = heldEvidence(item, answer);
+  const aiNotes = notes.length ? notes : undefined;
   const required = item.checks.filter((c) => c.required);
   const missing = required.filter((c) => !checked.has(c.id)).map((c) => c.label);
 
   if (missing.length === 0) {
     const bonus = item.bonus && checked.has(item.bonus.check) ? ` ${item.bonus.text}` : '';
-    return { status: 'CONFIRMED', reason: `필수 증빙을 모두 갖춰 확인됨으로 판정했습니다.${bonus}`, missing: [] };
+    const verified = required.filter((c) => aiVerified.has(c.id)).length;
+    const basis = required.length > 0 && verified === required.length ? 'AI' : verified > 0 ? 'MIXED' : 'SELF';
+    const how = basis === 'AI' ? 'AI 증빙 검토로 필수 증빙을 모두 확인해' : '필수 증빙을 모두 갖춰';
+    return { status: 'CONFIRMED', reason: `${how} 확인됨으로 판정했습니다.${bonus}`, missing: [], basis, aiNotes };
   }
 
   const pool = item.partialIf ?? item.checks.map((c) => c.id);
+  if (partial.size > 0) {
+    return {
+      status: 'PARTIAL',
+      reason: 'AI 증빙 검토에서 서류의 요건 일부가 빠져 부분확인으로 판정했습니다.',
+      missing,
+      aiNotes,
+    };
+  }
   if (pool.some((id) => checked.has(id))) {
-    return { status: 'PARTIAL', reason: '필수 증빙 일부가 빠져 부분확인으로 판정했습니다.', missing };
+    return { status: 'PARTIAL', reason: '필수 증빙 일부가 빠져 부분확인으로 판정했습니다.', missing, aiNotes };
   }
   if (item.noneChecked === 'PARTIAL') {
     return {
       status: 'PARTIAL',
       reason: `‘${choiceLabel}’라고 답했지만 필수 증빙이 없어 부분확인으로 판정했습니다.`,
       missing,
+      aiNotes,
     };
   }
-  return { status: 'NOT_BUILT', reason: '필수 증빙이 없어 미구축으로 판정했습니다.', missing };
+  return { status: 'NOT_BUILT', reason: '필수 증빙이 없어 미구축으로 판정했습니다.', missing, aiNotes };
 }
 
 function judgeAsked(item: CriteriaItem, answer: Answer | undefined, profile: CompanyProfile): ItemResult {
@@ -161,6 +216,8 @@ function judgeDerived(item: CriteriaItem, base: ItemResult): ItemResult {
     itemId: item.id,
     status: base.status,
     reason: `${item.derivedFrom} 에너지 사용량 응답을 따라 판정했습니다. ${detail[base.status]}`,
+    basis: base.basis,
+    aiNotes: base.aiNotes,
     missing: base.status === 'CONFIRMED' || base.status === 'NEEDS_CHECK' ? [] : ['배출량 산정의 바탕이 되는 에너지 사용량 기록'],
   };
 }

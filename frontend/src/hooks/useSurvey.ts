@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Answer, CompanyProfile, CriteriaItem, View } from '../types';
+import type { Answer, CompanyProfile, CriteriaItem, EvidenceState, View } from '../types';
 import { ApiRequestError, api } from '../api/client';
 import { ASKED_ITEMS, CRITERIA } from '../data/criteria';
 import { isProfileComplete } from '../data/surveyData';
@@ -9,6 +9,7 @@ import { buildPayload } from '../utils/summary';
 // 문항이 공급망 대응 K-ESG 기초 25개로 바뀌어 이전(v1) 임시저장과 호환되지 않는다.
 const STORAGE_KEY = 'esg-lens:survey:v2';
 const SERVER_SAVE_DELAY_MS = 1200;
+const EVIDENCE_POLL_MS = 1500;
 
 interface SurveyState {
   profile: CompanyProfile;
@@ -27,7 +28,7 @@ export interface ServerSync {
   message?: string;
 }
 
-const EMPTY_PROFILE: CompanyProfile = { industry: null, employees: null, listing: null, client: null };
+const EMPTY_PROFILE: CompanyProfile = { name: null, industry: null, employees: null, listing: null, client: null };
 const INITIAL_STATE: SurveyState = {
   profile: EMPTY_PROFILE,
   answers: {},
@@ -112,6 +113,114 @@ export function useSurvey() {
   const setProfileField = (key: keyof CompanyProfile, value: string) =>
     update((prev) => ({ profile: { ...prev.profile, [key]: value } }));
 
+  // AI 증빙 검토: 서류를 올리고, 서버의 검토가 끝날 때까지 상태를 주기적으로 확인한다.
+  const setEvidence = useCallback(
+    (itemId: string, checkId: string, patch: (before: EvidenceState | undefined) => EvidenceState | null) =>
+      update((prev) => {
+        const answer = prev.answers[itemId];
+        if (!answer) return {};
+        const evidence = { ...(answer.evidence ?? {}) };
+        const next = patch(evidence[checkId]);
+        if (next) evidence[checkId] = next;
+        else delete evidence[checkId];
+        return { answers: { ...prev.answers, [itemId]: { ...answer, evidence } } };
+      }),
+    [update],
+  );
+
+  const polling = useRef(new Set<string>());
+  const pollEvidence = useCallback(
+    (itemId: string, checkId: string, reviewId: string) => {
+      if (polling.current.has(reviewId)) return;
+      polling.current.add(reviewId);
+      const tick = async () => {
+        try {
+          const review = await api.getEvidenceReview(reviewId);
+          setEvidence(itemId, checkId, (before) =>
+            before?.reviewId !== reviewId
+              ? before ?? null
+              : {
+                  ...before,
+                  status: review.status,
+                  result: review.result,
+                  errorMessage: review.error_message,
+                  fileNames: review.files.map((f) => f.name),
+                },
+          );
+          if (review.status === 'PENDING' || review.status === 'PROCESSING') {
+            window.setTimeout(tick, EVIDENCE_POLL_MS);
+            return;
+          }
+        } catch (err) {
+          setEvidence(itemId, checkId, (before) =>
+            before?.reviewId !== reviewId
+              ? before ?? null
+              : {
+                  ...before,
+                  status: 'FAILED',
+                  errorMessage: err instanceof ApiRequestError ? err.message : '검토 결과를 불러오지 못했습니다.',
+                },
+          );
+        }
+        polling.current.delete(reviewId);
+      };
+      void tick();
+    },
+    [setEvidence],
+  );
+
+  // 새로고침 뒤에도 진행 중이던 검토를 이어서 확인한다.
+  useEffect(() => {
+    for (const [itemId, answer] of Object.entries(state.answers)) {
+      for (const [checkId, ev] of Object.entries(answer.evidence ?? {})) {
+        if (ev.status === 'PENDING' || ev.status === 'PROCESSING') pollEvidence(itemId, checkId, ev.reviewId);
+      }
+    }
+    // 처음 열 때 한 번만 확인한다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const uploadEvidence = async (itemId: string, checkId: string, files: File[]) => {
+    if (!files.length) return;
+    // 서류를 올렸다면 갖고 있다는 뜻이므로 증빙 체크도 함께 켠다.
+    update((prev) => {
+      const answer = prev.answers[itemId];
+      if (!answer || answer.checks.includes(checkId)) return {};
+      return { answers: { ...prev.answers, [itemId]: { ...answer, checks: [...answer.checks, checkId] } } };
+    });
+    const uploading: EvidenceState = {
+      reviewId: '',
+      status: 'PENDING',
+      fileNames: files.map((f) => f.name),
+      result: null,
+      errorMessage: null,
+      applied: false,
+    };
+    setEvidence(itemId, checkId, () => uploading);
+    try {
+      const review = await api.uploadEvidence({
+        itemId,
+        checkId,
+        files,
+        companyName: state.profile.name,
+        surveyResponseId: serverIdRef.current,
+      });
+      setEvidence(itemId, checkId, () => ({ ...uploading, reviewId: review.id, status: review.status }));
+      pollEvidence(itemId, checkId, review.id);
+    } catch (err) {
+      setEvidence(itemId, checkId, () => ({
+        ...uploading,
+        status: 'FAILED',
+        errorMessage: err instanceof ApiRequestError ? err.message : '서류를 올리지 못했습니다.',
+      }));
+    }
+  };
+
+  const applyEvidence = (itemId: string, checkId: string, applied: boolean) =>
+    setEvidence(itemId, checkId, (before) => (before ? { ...before, applied } : null));
+
+  const removeEvidence = (itemId: string, checkId: string) => setEvidence(itemId, checkId, () => null);
+
   const patchAnswer = (itemId: string, patch: (before: Answer) => Partial<Answer>) =>
     update((prev) => {
       const before = prev.answers[itemId];
@@ -190,6 +299,9 @@ export function useSurvey() {
     profileComplete,
     currentItem,
     setProfileField,
+    uploadEvidence,
+    applyEvidence,
+    removeEvidence,
     selectChoice,
     toggleCheck,
     toggleFact,

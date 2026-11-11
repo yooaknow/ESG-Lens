@@ -26,6 +26,8 @@ const notBuilt = (id: string, label: string, extra: Partial<Choice> = {}): Choic
 const factCheck = (id: string, label: string): Choice => ({ id, label, outcome: { kind: 'factCheck' } });
 const req = (id: string, label: string, part?: string): EvidenceCheck => ({ id, label, required: true, part });
 const opt = (id: string, label: string, part?: string): EvidenceCheck => ({ id, label, part });
+/** 파일을 올리면 AI가 요건과 대조하는 증빙. 서버의 /api/evidence-specs와 같은 짝이어야 한다. */
+const reviewable = (check: EvidenceCheck): EvidenceCheck => ({ ...check, reviewable: true });
 
 const YEARS = { key: 'years', label: '기록이 있는 기간', unit: '년' };
 const ALWAYS = '없음 (항상 적용)';
@@ -121,7 +123,7 @@ export const CRITERIA: CriteriaItem[] = [
       UNKNOWN,
     ],
     checks: [
-      req('bills', '작년 12개월분 전기, 가스 요금 고지서(또는 사용량 기록)'),
+      reviewable(req('bills', '작년 12개월분 전기, 가스 요금 고지서(또는 사용량 기록)')),
       req('output', '같은 기간 생산량 또는 매출'),
       opt('fuel', 'LNG, 경유 등 연료 구매 내역'),
     ],
@@ -336,7 +338,7 @@ export const CRITERIA: CriteriaItem[] = [
     choices: [evaluate('all', '모두 써요'), partial('some', '일부만 써요'), notBuilt('none', '안 써요'), UNKNOWN],
     checks: [
       req('contract', '전 직원 근로계약서'),
-      req('rules', '강제근로 금지가 적힌 취업규칙'),
+      reviewable(req('rules', '강제근로 금지가 적힌 취업규칙')),
       req('noOriginals', '신분증, 여권 원본을 회사가 보관하지 않음'),
     ],
     noneChecked: 'PARTIAL',
@@ -396,7 +398,7 @@ export const CRITERIA: CriteriaItem[] = [
     },
     checks: [
       req('attendance', '근태 기록(지문, 카드, 앱 등)'),
-      req('rules', '근로시간이 정해진 취업규칙'),
+      reviewable(req('rules', '근로시간이 정해진 취업규칙')),
       opt('consent', '연장근로 동의서'),
     ],
     noneChecked: 'PARTIAL',
@@ -478,7 +480,7 @@ export const CRITERIA: CriteriaItem[] = [
     checkType: 'STAGE',
     question: '소음, 분진, 유기용제에 노출되는 작업이 있나요? 작업환경측정을 받나요?',
     choices: [evaluate('yes', '측정을 받아요'), factCheck('no', '측정을 안 받아요'), UNKNOWN],
-    checks: [req('report', '직전 회계연도 작업환경측정 결과보고서')],
+    checks: [reviewable(req('report', '직전 회계연도 작업환경측정 결과보고서'))],
     noneChecked: 'PARTIAL',
     factCheck: {
       question: '아래 작업 중 사업장에 있는 것을 모두 골라 주세요.',
@@ -587,7 +589,7 @@ export const CRITERIA: CriteriaItem[] = [
     ],
     checks: [
       req('completion', '소방시설 완공검사필증'),
-      opt('selfInspection', '소방시설 자체점검 결과보고서'),
+      reviewable(opt('selfInspection', '소방시설 자체점검 결과보고서')),
       opt('manager', '소방안전관리자 선임 자료'),
     ],
     noneChecked: 'PARTIAL',
@@ -616,7 +618,7 @@ export const CRITERIA: CriteriaItem[] = [
       UNKNOWN,
     ],
     checks: [
-      req('code', '윤리규범 또는 행동강령 문서'),
+      reviewable(req('code', '윤리규범 또는 행동강령 문서')),
       opt('training', '직원 윤리 교육 기록'),
       opt('pledge', '원청사 협력사 행동규범 서약서'),
     ],

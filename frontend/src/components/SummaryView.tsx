@@ -6,7 +6,7 @@ import { ActionButton } from '../seed-design/ui/action-button';
 import { Callout } from '../seed-design/ui/callout';
 import { buildPayload, percent, summarize, type ResultRow } from '../utils/summary';
 import { AreaBadge } from './AreaBadge';
-import { StatusBadge } from './StatusBadge';
+import { BasisBadge, StatusBadge } from './StatusBadge';
 
 interface Props {
   profile: CompanyProfile;
@@ -30,6 +30,8 @@ function syncText(serverId: string | null, sync: ServerSync) {
  */
 export function SummaryView({ profile, items, answers, results, serverId, sync, onEdit }: Props) {
   const summary = summarize(CRITERIA, answers, results);
+  const confirmedRows = summary.areas.flatMap((a) => a.rows).filter((r) => r.result.status === 'CONFIRMED');
+  const aiConfirmed = confirmedRows.filter((r) => r.result.basis === 'AI').length;
   const stepOf = (item: CriteriaItem) => items.findIndex((q) => q.id === (item.derivedFrom ?? item.id)) + 1;
 
   const download = () => {
@@ -55,8 +57,8 @@ export function SummaryView({ profile, items, answers, results, serverId, sync, 
         <div>
           <h2 id="summary-title">진단 결과</h2>
           <p>
-            {summary.answered} / {summary.total}개 항목을 판정했습니다. 기준은 공급망 대응 K-ESG 기초 진단항목이며, 체크한 증빙을
-            바탕으로 한 자가 응답 결과입니다.
+            {summary.answered} / {summary.total}개 항목을 판정했습니다. 기준은 공급망 대응 K-ESG 기초 진단항목입니다. 확인됨{' '}
+            {confirmedRows.length}개 중 {aiConfirmed}개는 올린 서류를 AI로 확인했고, 나머지는 체크만 한 자가 응답입니다.
           </p>
           <p className={sync.state === 'error' ? 'sync-note is-error' : 'sync-note'}>{syncText(serverId, sync)}</p>
         </div>
@@ -84,7 +86,8 @@ export function SummaryView({ profile, items, answers, results, serverId, sync, 
           <span>충족률</span>
           <strong>{percent(summary.fulfillmentRate)}</strong>
           <small>
-            확인됨 {summary.counts.CONFIRMED}개 ÷ (전체 {summary.total}개 − 비적용 {summary.counts.NOT_APPLICABLE}개)
+            확인됨 {summary.counts.CONFIRMED}개 ÷ (전체 {summary.total}개 − 비적용 {summary.counts.NOT_APPLICABLE}개), 그중 AI
+            확인 {aiConfirmed}개
           </small>
         </div>
         <div className="kpi">
@@ -127,6 +130,12 @@ export function SummaryView({ profile, items, answers, results, serverId, sync, 
                     {row.result.missing.join(', ')}
                   </p>
                 )}
+                {row.result.aiNotes?.map((note) => (
+                  <p key={note}>
+                    <span className="task-list__label">AI 서류 검토</span>
+                    {note}
+                  </p>
+                ))}
                 <p>
                   <span className="task-list__label">확인됨 기준</span>
                   {row.item.confirmedCondition}
@@ -180,7 +189,10 @@ export function SummaryView({ profile, items, answers, results, serverId, sync, 
                     <td>{itemLink(row)}</td>
                     <td>{choice?.label ?? (item.derivedFrom ? `${item.derivedFrom} 응답으로 판정` : '미응답')}</td>
                     <td>
-                      <StatusBadge status={result.status} />
+                      <span className="status-cell">
+                        <StatusBadge status={result.status} />
+                        {result.status === 'CONFIRMED' && <BasisBadge basis={result.basis} />}
+                      </span>
                     </td>
                     <td className="muted">
                       {result.reason || '아직 답하지 않았습니다.'}
@@ -200,7 +212,7 @@ export function SummaryView({ profile, items, answers, results, serverId, sync, 
 
       <Callout
         tone="informative"
-        description={`판정 기준표 ${CRITERIA_VERSION}의 규칙으로 정한 결과입니다. 첨부 서류를 AI로 요건과 대조하는 증빙 검토는 다음 단계에서 붙이며, 지금은 체크한 증빙을 그대로 믿는 자가 응답입니다. 원청에 낼 문안은 그린워싱 검증 메뉴에서 과장 표현을 점검할 수 있습니다.`}
+        description={`판정 기준표 ${CRITERIA_VERSION}의 규칙으로 정한 결과입니다. 서류 5종(전기 및 가스 고지서, 작업환경측정 결과보고서, 소방 자체점검 결과보고서, 취업규칙, 윤리규범)은 파일을 올리면 AI가 요건과 대조하고, 반영한 결과만 판정에 씁니다. 그 밖의 증빙은 체크한 대로 믿는 자가 응답입니다. 원청에 낼 문안은 문안 검사 메뉴에서 과장 표현을 점검할 수 있습니다.`}
       />
     </section>
   );

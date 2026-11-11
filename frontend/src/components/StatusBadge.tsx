@@ -26,3 +26,20 @@ export function StatusBadge({ status, prefix = '' }: { status: Status | null; pr
     </Badge>
   );
 }
+
+/** 확인됨의 근거. AI가 서류로 확인했는지, 체크만 한 자가 응답인지 구분한다. */
+export function BasisBadge({ basis }: { basis: 'AI' | 'MIXED' | 'SELF' | undefined }) {
+  if (!basis) return null;
+  if (basis === 'SELF') {
+    return (
+      <Badge tone="neutral" variant="outline">
+        자가 응답
+      </Badge>
+    );
+  }
+  return (
+    <Badge tone="positive" variant="outline">
+      {basis === 'AI' ? 'AI 확인' : '일부 AI 확인'}
+    </Badge>
+  );
+}
