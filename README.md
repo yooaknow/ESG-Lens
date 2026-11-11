@@ -50,6 +50,8 @@
 3. `backend` 폴더에서 `python scripts/check_llm.py`를 실행하면 예시 문장 두 개를 실제로 보내 연결을 확인합니다.
 4. API 서버를 다시 켜면 문안 검사에 AI 검토 결과가 붙습니다.
 
+추론을 끄고 temperature 0으로 둔 기본 설정에서 의심 문장 세 개를 검토하는 데 6~8초가 걸렸고, 같은 문장을 세 번 보내도 판정이 같았습니다. 추론을 medium으로 켜면 40초 안팎이 걸리고 같은 문장의 판정이 실행마다 바뀌었습니다(2026-11-11 측정).
+
 터미널에서 `$env:UPSTAGE_API_KEY = "<발급받은 키>"`처럼 환경변수로 넣어도 되며, 이 값이 `.env`보다 먼저 쓰입니다.
 
 | 환경변수 | 기본값 | 설명 |
@@ -57,8 +59,9 @@
 | `UPSTAGE_API_KEY` | 없음 | 업스테이지 API 키 (`ESG_LENS_LLM_API_KEY`가 있으면 그 값을 먼저 씀) |
 | `ESG_LENS_AI_REVIEW` | `auto` | `auto`(키가 있을 때만), `on`(항상 시도), `off`(끔) |
 | `ESG_LENS_LLM_BASE_URL` | `https://api.upstage.ai/v1` | OpenAI 호환 API 주소 |
-| `ESG_LENS_LLM_MODEL` | `solar-pro4` | 모델명. 응답이 느리면 Solar Mini 4로 바꿀 수 있음 |
-| `ESG_LENS_LLM_REASONING_EFFORT` | `medium` | 추론 강도. 빈 값이면 보내지 않음 |
+| `ESG_LENS_LLM_MODEL` | `solar-pro4` | 모델명. 더 싸게 쓰려면 `solar-mini4` |
+| `ESG_LENS_LLM_REASONING_EFFORT` | 끔 | 추론 강도(`low`, `medium`, `high`). 켜면 느려지고 판정이 실행마다 달라질 수 있음 |
+| `ESG_LENS_LLM_TEMPERATURE` | `0` | 응답 무작위성. 같은 문장에 같은 판정이 나오도록 0을 기본으로 둠. 빈 값이면 보내지 않음 |
 
 ### 4. 화면 디자인 (당근 SEED Design)
 
