@@ -1,8 +1,8 @@
 import json
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -158,3 +158,49 @@ class FindingsOut(BaseModel):
     summary: FindingSummary
     items: list[FindingOut]
 
+
+# 공급망 ESG 자가진단 응답. 판정은 화면에서 하고 서버는 저장과 요약 계산만 맡는다.
+SurveyStatus = Literal["CONFIRMED", "PARTIAL", "NOT_BUILT", "NOT_APPLICABLE", "NEEDS_CHECK"]
+SURVEY_STATUSES: tuple[str, ...] = ("CONFIRMED", "PARTIAL", "NOT_BUILT", "NOT_APPLICABLE", "NEEDS_CHECK")
+
+_Str20 = Annotated[str, StringConstraints(max_length=20)]
+_Str40 = Annotated[str, StringConstraints(max_length=40)]
+_Str50 = Annotated[str, StringConstraints(max_length=50)]
+
+
+class SurveyAnswer(BaseModel):
+    choice_id: str | None = Field(default=None, max_length=50)
+    checks: list[_Str50] = Field(default_factory=list, max_length=20)
+    facts: list[_Str50] = Field(default_factory=list, max_length=20)
+    extra: str | None = Field(default=None, max_length=50)
+    values: dict[_Str50, _Str50] = Field(default_factory=dict, max_length=20)
+    note: str = Field(default="", max_length=1000)
+
+
+class SurveyItemResult(BaseModel):
+    item_id: str = Field(min_length=1, max_length=20)
+    # null은 아직 답하지 않은 문항이다.
+    status: SurveyStatus | None = None
+    reason: str = Field(default="", max_length=500)
+
+
+class SurveyResponseIn(BaseModel):
+    criteria_version: str = Field(min_length=1, max_length=60)
+    profile: dict[_Str40, _Str40 | None] = Field(default_factory=dict, max_length=10)
+    answers: dict[_Str20, SurveyAnswer] = Field(default_factory=dict, max_length=100)
+    results: list[SurveyItemResult] = Field(default_factory=list, max_length=100)
+
+
+class SurveySummary(BaseModel):
+    total: int
+    answered: int
+    counts: dict[str, int]
+    fulfillment_rate: float | None
+    progress_rate: float
+
+
+class SurveyResponseOut(SurveyResponseIn):
+    id: str
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
+    summary: SurveySummary

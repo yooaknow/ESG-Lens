@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import Settings
 from .db import build_session_factory, init_schema
 from .errors import register_error_handlers
-from .routers import analysis, companies
+from .routers import analysis, companies, survey
 from .services.ai_review import build_reviewer
 
 
@@ -23,7 +23,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="ESG-Lens API",
         version="0.1.0",
-        description="ESG 보고서 업로드와 문안 검사, 그린워싱 의심 문장 분석 API",
+        description="ESG 보고서 업로드와 문안 검사, 그린워싱 의심 문장 분석, 공급망 자가진단 응답 저장 API",
         lifespan=lifespan,
     )
     app.state.settings = settings
@@ -34,12 +34,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["*"],
     )
     register_error_handlers(app)
     app.include_router(companies.router)
     app.include_router(analysis.router)
+    app.include_router(survey.router)
 
     @app.get("/api/health", tags=["상태 확인"], summary="서버 상태 확인")
     def health() -> dict[str, str]:

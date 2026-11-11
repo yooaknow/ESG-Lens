@@ -1,6 +1,7 @@
 """7주차 데이터 모델 설계 중 업로드부터 결과 조회까지에 필요한 테이블을 먼저 구현한다.
 
-보고서(REPORT)는 PDF 업로드와 붙여 넣은 문안을 함께 담는다. 사용자(USER)는 로그인 단계에서 추가한다.
+보고서(REPORT)는 PDF 업로드와 붙여 넣은 문안을 함께 담고, 공급망 자가진단 응답(SURVEY_RESPONSE)은
+로그인 없이 공개 id로 저장하고 불러온다. 사용자(USER)는 로그인 단계에서 추가한다.
 """
 
 from datetime import datetime, timezone
@@ -131,3 +132,20 @@ class JobEvent(Base):
 
     job: Mapped[AnalysisJob] = relationship(back_populates="events")
 
+
+class SurveyResponse(Base):
+    """공급망 ESG 자가진단 응답. 로그인 없이 추측하기 어려운 공개 id로만 다시 불러온다.
+
+    문항별 판정은 화면에서 하고, 서버는 받은 내용을 그대로 저장한 뒤 요약 지표만 계산한다.
+    """
+
+    __tablename__ = "survey_response"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    criteria_version: Mapped[str] = mapped_column(String(60))
+    # 기업 정보, 문항별 답변, 문항별 판정은 JSON 문자열로 저장한다.
+    profile: Mapped[str] = mapped_column(Text)
+    answers: Mapped[str] = mapped_column(Text)
+    results: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
