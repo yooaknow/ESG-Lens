@@ -149,3 +149,31 @@ class SurveyResponse(Base):
     results: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class EvidenceReview(Base):
+    """AI 증빙 검토 한 번. 자가진단의 증빙 체크 하나에 올린 파일 묶음을 읽은 결과를 담는다.
+
+    로그인 없이 추측하기 어려운 공개 id로만 조회한다. 올린 파일은 공개하지 않는 경로에 두고,
+    파일 목록(files)과 검토 결과(result)는 JSON 문자열로 저장한다.
+    """
+
+    __tablename__ = "evidence_review"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    item_id: Mapped[str] = mapped_column(String(20))
+    check_id: Mapped[str] = mapped_column(String(50))
+    doc_type: Mapped[str] = mapped_column(String(30))
+    doc_label: Mapped[str] = mapped_column(String(100))
+    company_name: Mapped[str | None] = mapped_column(String(100))
+    # 자가진단 응답과 묶을 때 쓰는 공개 id. 응답을 저장하기 전에 검토할 수도 있으므로 외래키로 묶지 않는다.
+    survey_response_id: Mapped[str | None] = mapped_column(String(32), index=True)
+    status: Mapped[str] = mapped_column(String(20), default=JobStatus.PENDING)
+    files: Mapped[str] = mapped_column(Text)
+    result: Mapped[str | None] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(String(50))
+    error_code: Mapped[str | None] = mapped_column(String(50))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    started_at: Mapped[datetime | None]
+    finished_at: Mapped[datetime | None]

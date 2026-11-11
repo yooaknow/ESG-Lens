@@ -40,6 +40,7 @@ def test_create_get_update_round_trip(client: TestClient) -> None:
         "extra": None,
         "values": {},
         "note": "",
+        "evidence": {},
     }
     assert created["results"][0] == {"item_id": "Q-1", "status": "CONFIRMED", "reason": "근거 문서 확인"}
     assert created["results"][-1] == {"item_id": "Q-25", "status": None, "reason": ""}
@@ -135,3 +136,35 @@ def test_cors_allows_put(client: TestClient) -> None:
     )
     assert res.status_code == 200
     assert "PUT" in res.headers["access-control-allow-methods"]
+
+
+def test_answer_keeps_evidence_review_refs(client: TestClient) -> None:
+    body = payload()
+    body["answers"]["E-3-2"] = {
+        "choice_id": "measured",
+        "checks": ["bills"],
+        "evidence": {"bills": {"review_id": "a" * 32, "verdict": "PARTIAL", "applied": True}},
+    }
+    created = client.post("/api/survey-responses", json=body).json()
+    expected = {"bills": {"review_id": "a" * 32, "verdict": "PARTIAL", "applied": True}}
+    assert created["answers"]["E-3-2"]["evidence"] == expected
+    assert created["answers"]["E-1-3"]["evidence"] == {}
+
+    fetched = client.get(f"/api/survey-responses/{created['id']}").json()
+    assert fetched["answers"]["E-3-2"]["evidence"] == expected
+
+    # verdict와 applied는 생략할 수 있다.
+    body["answers"]["E-3-2"]["evidence"] = {"bills": {"review_id": "b" * 32}}
+    updated = client.put(f"/api/survey-responses/{created['id']}", json=body).json()
+    assert updated["answers"]["E-3-2"]["evidence"] == {"bills": {"review_id": "b" * 32, "verdict": None, "applied": False}}
+
+
+def test_rejects_invalid_evidence_ref(client: TestClient) -> None:
+    for ref in ({"review_id": ""}, {"review_id": "a" * 33}, {"review_id": "a", "verdict": "x" * 21}, {"verdict": "MET"}):
+        body = payload()
+        body["answers"]["E-3-2"] = {"evidence": {"bills": ref}}
+        assert client.post("/api/survey-responses", json=body).status_code == 422
+
+    too_many = payload()
+    too_many["answers"]["E-3-2"] = {"evidence": {f"c{i}": {"review_id": "a"} for i in range(21)}}
+    assert client.post("/api/survey-responses", json=too_many).status_code == 422

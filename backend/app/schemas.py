@@ -168,6 +168,14 @@ _Str40 = Annotated[str, StringConstraints(max_length=40)]
 _Str50 = Annotated[str, StringConstraints(max_length=50)]
 
 
+class EvidenceRef(BaseModel):
+    """증빙 체크 하나를 뒷받침하는 AI 증빙 검토. 판정을 화면에 반영했는지(applied)는 사용자가 정한다."""
+
+    review_id: str = Field(min_length=1, max_length=32)
+    verdict: str | None = Field(default=None, max_length=20)
+    applied: bool = False
+
+
 class SurveyAnswer(BaseModel):
     choice_id: str | None = Field(default=None, max_length=50)
     checks: list[_Str50] = Field(default_factory=list, max_length=20)
@@ -175,6 +183,8 @@ class SurveyAnswer(BaseModel):
     extra: str | None = Field(default=None, max_length=50)
     values: dict[_Str50, _Str50] = Field(default_factory=dict, max_length=20)
     note: str = Field(default="", max_length=1000)
+    # 증빙 체크 id별로 그 체크를 뒷받침하는 AI 증빙 검토
+    evidence: dict[_Str50, EvidenceRef] = Field(default_factory=dict, max_length=20)
 
 
 class SurveyItemResult(BaseModel):
@@ -204,3 +214,65 @@ class SurveyResponseOut(SurveyResponseIn):
     created_at: UtcDatetime
     updated_at: UtcDatetime
     summary: SurveySummary
+
+
+# AI 증빙 검토. 판정(verdict)은 LLM이 아니라 서버 규칙으로 계산한다.
+EvidenceReviewStatus = Literal["PENDING", "PROCESSING", "COMPLETED", "FAILED"]
+EvidenceVerdict = Literal["MET", "PARTIAL", "NOT_MET", "WRONG_DOCUMENT"]
+RequirementStatus = Literal["MET", "NOT_MET", "UNCLEAR"]
+CompanyMatch = Literal["MATCH", "MISMATCH", "NOT_FOUND", "NOT_CHECKED"]
+TextSource = Literal["PDF_TEXT", "DOCUMENT_PARSE", "NONE"]
+
+
+class EvidenceRequirementSpecOut(BaseModel):
+    id: str
+    label: str
+
+
+class EvidenceSpecOut(BaseModel):
+    item_id: str
+    check_id: str
+    doc_type: str
+    doc_label: str
+    requirements: list[EvidenceRequirementSpecOut]
+
+
+class EvidenceFileOut(BaseModel):
+    name: str
+    pages: int
+    text_source: TextSource
+
+
+class EvidenceRequirementOut(BaseModel):
+    id: str
+    label: str
+    status: RequirementStatus
+    detail: str
+    location: str
+
+
+class EvidenceResultOut(BaseModel):
+    verdict: EvidenceVerdict
+    document_type_ok: bool
+    detected_document: str
+    company_name_found: str | None
+    company_match: CompanyMatch
+    period: str | None
+    requirements: list[EvidenceRequirementOut]
+    summary: str
+    notes: list[str]
+
+
+class EvidenceReviewOut(BaseModel):
+    id: str
+    item_id: str
+    check_id: str
+    doc_label: str
+    status: EvidenceReviewStatus
+    files: list[EvidenceFileOut]
+    result: EvidenceResultOut | None
+    model: str | None
+    error_code: str | None
+    error_message: str | None
+    created_at: UtcDatetime
+    finished_at: UtcDatetime | None

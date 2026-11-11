@@ -39,6 +39,9 @@ class Settings:
 
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("ESG_LENS_DATA_DIR", BACKEND_DIR / "data")))
     max_upload_mb: int = int(os.getenv("ESG_LENS_MAX_UPLOAD_MB", "20"))
+    # AI 증빙 검토에 올리는 파일 한 개의 한도와, 한 번에 올리는 파일 전체의 한도
+    evidence_max_file_mb: int = int(os.getenv("ESG_LENS_EVIDENCE_MAX_FILE_MB", "10"))
+    evidence_max_total_mb: int = int(os.getenv("ESG_LENS_EVIDENCE_MAX_TOTAL_MB", "20"))
     # auto: LLM API 키(UPSTAGE_API_KEY)가 있으면 AI 검토를 켠다. on: 항상 시도, off: 끈다.
     # 모델과 주소 같은 LLM 설정은 services/ai_review.py의 ESG_LENS_LLM_* 환경변수로 바꾼다.
     ai_review: str = os.getenv("ESG_LENS_AI_REVIEW", "auto")
@@ -50,6 +53,11 @@ class Settings:
     def upload_dir(self) -> Path:
         # 원본 보고서는 정적 파일로 공개하지 않는 별도 경로에 둔다.
         return self.data_dir / "uploads"
+
+    @property
+    def evidence_dir(self) -> Path:
+        # 증빙 검토용 원본 파일. 보고서와 마찬가지로 공개하지 않는다.
+        return self.upload_dir / "evidence"
 
     @property
     def database_url(self) -> str:
