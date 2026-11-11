@@ -43,13 +43,14 @@
 
 ### AI 검토 켜기
 
-API 서버를 실행하는 터미널에 업스테이지 API 키를 환경변수로 넣으면 자동으로 켜집니다. 키는 코드나 저장소에 넣지 마세요.
+업스테이지 API 키가 있으면 자동으로 켜집니다. 가입하면 무료 크레딧 $10을 주고, 크레딧을 다 쓰면 자동 결제 없이 요청이 멈춥니다.
 
-```bash
-# PowerShell
-$env:UPSTAGE_API_KEY = "<발급받은 키>"
-uvicorn app.main:app --port 8000
-```
+1. [업스테이지 콘솔](https://console.upstage.ai)에 가입하고 API 키를 발급합니다.
+2. `backend/.env.example`을 같은 폴더에 `.env`로 복사하고 `UPSTAGE_API_KEY=` 뒤에 키를 붙여넣습니다. `.env`는 저장소에 올라가지 않습니다.
+3. `backend` 폴더에서 `python scripts/check_llm.py`를 실행하면 예시 문장 두 개를 실제로 보내 연결을 확인합니다.
+4. API 서버를 다시 켜면 문안 검사에 AI 검토 결과가 붙습니다.
+
+터미널에서 `$env:UPSTAGE_API_KEY = "<발급받은 키>"`처럼 환경변수로 넣어도 되며, 이 값이 `.env`보다 먼저 쓰입니다.
 
 | 환경변수 | 기본값 | 설명 |
 | --- | --- | --- |
