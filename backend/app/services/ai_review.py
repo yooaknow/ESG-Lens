@@ -10,7 +10,8 @@ Upstage의 OpenAI 호환 Chat Completions API를 httpx로 직접 호출하고 �
 - UPSTAGE_API_KEY(또는 ESG_LENS_LLM_API_KEY): API 키. 설정되어 있으면 auto 모드에서 검토가 켜진다.
 - ESG_LENS_LLM_BASE_URL: API 주소. 기본값 https://api.upstage.ai/v1
 - ESG_LENS_LLM_MODEL: 모델 이름. 기본값 solar-pro4
-- ESG_LENS_LLM_REASONING_EFFORT: 추론 강도. 기본값 medium, 빈 값이면 보내지 않는다.
+- ESG_LENS_LLM_REASONING_EFFORT: 추론 강도(low, medium, high). 기본값은 끔.
+- ESG_LENS_LLM_TEMPERATURE: 응답 무작위성. 기본값 0, 빈 값이면 보내지 않는다.
 - ESG_LENS_AI_REVIEW: auto(기본), on(항상 시도), off(끔)
 
 API 키가 없거나 호출이 실패하면 규칙 기반 결과만 제공한다.
@@ -30,7 +31,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_BASE_URL = "https://api.upstage.ai/v1"
 DEFAULT_MODEL = "solar-pro4"
-DEFAULT_REASONING_EFFORT = "medium"
+# 같은 세 문장을 반복 검토해 비교한 결과(2026-11-11): 추론을 끄고 temperature 0이면 6~8초에 판정이 매번 같았고,
+# 추론 medium은 38~43초가 걸리면서 같은 문장의 판정이 실행마다 바뀌었다. 그래서 기본은 추론 끔, temperature 0이다.
+DEFAULT_REASONING_EFFORT: str | None = None
+DEFAULT_TEMPERATURE: float | None = 0.0
 MAX_BATCH = 25
 # 추론 토큰도 출력 토큰에 포함되므로 넉넉하게 잡는다. 이 값을 넘으면 finish_reason이 length로 온다.
 MAX_OUTPUT_TOKENS = 32000
@@ -43,6 +47,7 @@ API_KEY_ENV = ("ESG_LENS_LLM_API_KEY", "UPSTAGE_API_KEY")
 BASE_URL_ENV = "ESG_LENS_LLM_BASE_URL"
 MODEL_ENV = "ESG_LENS_LLM_MODEL"
 REASONING_EFFORT_ENV = "ESG_LENS_LLM_REASONING_EFFORT"
+TEMPERATURE_ENV = "ESG_LENS_LLM_TEMPERATURE"
 
 Verdict = Literal["LIKELY_GREENWASHING", "NEEDS_EVIDENCE", "ACCEPTABLE"]
 
@@ -181,6 +186,7 @@ class SolarReviewer:
         base_url: str = DEFAULT_BASE_URL,
         model: str = DEFAULT_MODEL,
         reasoning_effort: str | None = DEFAULT_REASONING_EFFORT,
+        temperature: float | None = DEFAULT_TEMPERATURE,
         client: httpx.Client | None = None,
         max_retries: int = MAX_RETRIES,
         retry_backoff: float = 1.0,
@@ -189,6 +195,7 @@ class SolarReviewer:
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.reasoning_effort = reasoning_effort or None
+        self.temperature = temperature
         self.client = client
         self.max_retries = max_retries
         self.retry_backoff = retry_backoff
@@ -224,6 +231,8 @@ class SolarReviewer:
         }
         if self.reasoning_effort:
             body["reasoning_effort"] = self.reasoning_effort
+        if self.temperature is not None:
+            body["temperature"] = self.temperature
         return body
 
     def _post(self, client: httpx.Client, body: dict[str, Any]) -> httpx.Response:
@@ -305,5 +314,20 @@ def build_reviewer(mode: str) -> Reviewer | None:
         api_key=api_key,
         base_url=os.getenv(BASE_URL_ENV) or DEFAULT_BASE_URL,
         model=os.getenv(MODEL_ENV) or DEFAULT_MODEL,
-        reasoning_effort=os.getenv(REASONING_EFFORT_ENV, DEFAULT_REASONING_EFFORT),
+        reasoning_effort=os.getenv(REASONING_EFFORT_ENV) or DEFAULT_REASONING_EFFORT,
+        temperature=_temperature_from_env(),
     )
+
+
+def _temperature_from_env() -> float | None:
+    """설정하지 않으면 기본값(0), 빈 값이면 보내지 않음(None), 숫자가 아니면 기본값을 쓴다."""
+    raw = os.getenv(TEMPERATURE_ENV)
+    if raw is None:
+        return DEFAULT_TEMPERATURE
+    if not raw.strip():
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        logger.warning("%s 값이 숫자가 아니어서 기본값 %s를 씁니다.", TEMPERATURE_ENV, DEFAULT_TEMPERATURE)
+        return DEFAULT_TEMPERATURE

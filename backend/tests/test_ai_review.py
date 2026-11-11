@@ -147,7 +147,9 @@ def test_solar_reviewer_sends_structured_request_and_parses_output() -> None:
 
     body = json.loads(request.content)
     assert body["model"] == DEFAULT_MODEL == "solar-pro4"
-    assert body["reasoning_effort"] == "medium"
+    # 기본은 추론을 끄고 temperature 0으로 같은 문장에 같은 판정이 나오게 한다.
+    assert "reasoning_effort" not in body
+    assert body["temperature"] == 0
     assert body["response_format"] == {
         "type": "json_schema",
         "json_schema": {"name": "sentence_reviews", "strict": True, "schema": REVIEW_SCHEMA},
@@ -174,6 +176,20 @@ def test_solar_reviewer_uses_custom_base_url_and_model() -> None:
     body = json.loads(requests[0].content)
     assert body["model"] == "solar-mini4"
     assert "reasoning_effort" not in body  # 빈 값이면 추론 강도를 보내지 않는다.
+
+
+def test_solar_reviewer_can_turn_on_reasoning_and_drop_temperature() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=_completion(_reviews_json(GOOD_REVIEW)))
+
+    _make_reviewer(handler, reasoning_effort="medium", temperature=None).review([CANDIDATE], CONTEXT)
+
+    body = json.loads(requests[0].content)
+    assert body["reasoning_effort"] == "medium"
+    assert "temperature" not in body
 
 
 def test_solar_reviewer_splits_candidates_into_batches() -> None:
@@ -294,6 +310,7 @@ LLM_ENV = (
     "ESG_LENS_LLM_BASE_URL",
     "ESG_LENS_LLM_MODEL",
     "ESG_LENS_LLM_REASONING_EFFORT",
+    "ESG_LENS_LLM_TEMPERATURE",
 )
 
 
@@ -323,7 +340,8 @@ def test_build_reviewer_reads_upstage_key_and_defaults(clean_llm_env: pytest.Mon
     assert reviewer.api_key == TEST_KEY
     assert reviewer.base_url == DEFAULT_BASE_URL == "https://api.upstage.ai/v1"
     assert reviewer.model == DEFAULT_MODEL
-    assert reviewer.reasoning_effort == "medium"
+    assert reviewer.reasoning_effort is None
+    assert reviewer.temperature == 0
     assert build_reviewer("off") is None
 
 
@@ -332,6 +350,7 @@ def test_build_reviewer_reads_generic_llm_env(clean_llm_env: pytest.MonkeyPatch)
     clean_llm_env.setenv("ESG_LENS_LLM_BASE_URL", "https://llm.example.test/v1")
     clean_llm_env.setenv("ESG_LENS_LLM_MODEL", "solar-mini4")
     clean_llm_env.setenv("ESG_LENS_LLM_REASONING_EFFORT", "")
+    clean_llm_env.setenv("ESG_LENS_LLM_TEMPERATURE", "0.3")
 
     reviewer = build_reviewer("auto")
     assert isinstance(reviewer, SolarReviewer)
@@ -339,3 +358,16 @@ def test_build_reviewer_reads_generic_llm_env(clean_llm_env: pytest.MonkeyPatch)
     assert reviewer.base_url == "https://llm.example.test/v1"
     assert reviewer.model == "solar-mini4"
     assert reviewer.reasoning_effort is None
+    assert reviewer.temperature == 0.3
+
+
+def test_build_reviewer_reasoning_and_temperature_env(clean_llm_env: pytest.MonkeyPatch) -> None:
+    clean_llm_env.setenv("UPSTAGE_API_KEY", TEST_KEY)
+    clean_llm_env.setenv("ESG_LENS_LLM_REASONING_EFFORT", "low")
+    clean_llm_env.setenv("ESG_LENS_LLM_TEMPERATURE", "")
+    reviewer = build_reviewer("auto")
+    assert reviewer.reasoning_effort == "low"
+    assert reviewer.temperature is None  # 빈 값이면 보내지 않는다
+
+    clean_llm_env.setenv("ESG_LENS_LLM_TEMPERATURE", "숫자 아님")
+    assert build_reviewer("auto").temperature == 0
