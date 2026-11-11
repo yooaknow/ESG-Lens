@@ -1,77 +1,110 @@
-import type { Answer, Area, Choice, CompanyProfile, Question, Readiness } from '../types';
-import { AREA_ORDER } from '../data/surveyData';
+import type { Answer, Area, CompanyProfile, CriteriaItem, ItemResult, Status } from '../types';
+import { CRITERIA_VERSION } from '../data/criteria';
+import { AREA_ORDER, STATUS_ORDER } from '../data/surveyData';
+import { NONE_FACT } from './judge';
 
-export interface SummaryRow {
-  question: Question;
-  choice: Choice | null;
+export interface ResultRow {
+  item: CriteriaItem;
   answer: Answer | undefined;
+  result: ItemResult;
 }
 
 export interface AreaSummary {
   area: Area;
-  rows: SummaryRow[];
+  rows: ResultRow[];
   answered: number;
 }
 
-export function findChoice(question: Question, answer: Answer | undefined): Choice | null {
-  if (!answer) return null;
-  return question.choices.find((c) => c.id === answer.choiceId) ?? null;
+export interface Summary {
+  total: number;
+  answered: number;
+  counts: Record<Status, number>;
+  /** 충족률 = 확인됨 ÷ (전체 − 비적용). 분모가 0이면 null */
+  fulfillmentRate: number | null;
+  /** 진행률 = (판정된 항목 − 확인필요) ÷ 전체. 미응답과 확인필요는 미완료로 본다 */
+  progressRate: number;
+  areas: AreaSummary[];
+  /** 부분확인, 미구축 항목: 필요한 증빙과 보강 과제를 보여 준다 */
+  tasks: ResultRow[];
+  /** 확인필요 항목: 담당자 확인할 일 */
+  toCheck: ResultRow[];
+  risks: ResultRow[];
 }
 
-/** 선택지에 딸린 후속 입력값(수치, 증빙 파일)을 사람이 읽는 문장 조각으로 바꾼다. */
-export function answerDetails(question: Question, answer: Answer | undefined): string[] {
-  const choice = findChoice(question, answer);
-  if (!answer || !choice) return [];
-  return (choice.followUps ?? []).flatMap((f) => {
-    const v = answer.values[f.key];
-    if (!v) return [];
-    if (f.kind === 'number') {
-      // tCO2eq, MWh 같은 영문 단위만 띄어 쓰고 %, 건, 시간은 붙여 쓴다.
-      const unit = /[A-Za-z]/.test(f.unit) ? ` ${f.unit}` : f.unit;
-      return [`${f.label} ${Number(v).toLocaleString('ko-KR')}${unit}`];
-    }
-    if (f.kind === 'evidence') return [`첨부: ${v}`];
-    return [v];
-  });
-}
+export function summarize(items: CriteriaItem[], answers: Record<string, Answer>, results: Record<string, ItemResult>): Summary {
+  const rows: ResultRow[] = items.map((item) => ({ item, answer: answers[item.id], result: results[item.id] }));
+  const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0])) as Record<Status, number>;
+  rows.forEach((r) => r.result.status && (counts[r.result.status] += 1));
 
-export function summarize(questions: Question[], answers: Record<string, Answer>) {
-  const areas: AreaSummary[] = AREA_ORDER.map((area) => {
-    const rows = questions
-      .filter((q) => q.area === area)
-      .map((question) => ({ question, answer: answers[question.id], choice: findChoice(question, answers[question.id]) }));
-    return { area, rows, answered: rows.filter((r) => r.choice).length };
-  });
+  const total = items.length;
+  const answered = rows.filter((r) => r.result.status).length;
+  const denominator = total - counts.NOT_APPLICABLE;
 
-  const counts: Record<Readiness, number> = { READY: 0, PARTIAL: 0, NONE: 0, UNKNOWN: 0 };
-  areas.forEach((a) => a.rows.forEach((r) => r.choice && (counts[r.choice.readiness] += 1)));
-
-  const answered = areas.reduce((sum, a) => sum + a.answered, 0);
-  const priority = areas
-    .flatMap((a) => a.rows)
-    .filter((r) => r.choice && (r.choice.readiness === 'NONE' || r.choice.readiness === 'UNKNOWN'));
-
-  return { areas, counts, answered, total: questions.length, priority };
-}
-
-/** 백엔드 연동 전까지 응답을 파일로 내려받아 확인할 수 있도록 API 요청 형태로 정리한다. */
-export function buildExportPayload(profile: CompanyProfile, questions: Question[], answers: Record<string, Answer>) {
   return {
-    schemaVersion: 1,
-    exportedAt: new Date().toISOString(),
-    companyProfile: profile,
-    responses: questions.map((q) => {
-      const answer = answers[q.id];
-      const choice = findChoice(q, answer);
-      return {
-        questionId: q.id,
-        area: q.area,
-        kesgItem: q.kesgItem,
-        choiceId: choice?.id ?? null,
-        readiness: choice?.readiness ?? null,
-        values: answer?.values ?? {},
-        note: answer?.note ?? '',
-      };
+    total,
+    answered,
+    counts,
+    fulfillmentRate: denominator > 0 ? counts.CONFIRMED / denominator : null,
+    progressRate: total ? (answered - counts.NEEDS_CHECK) / total : 0,
+    areas: AREA_ORDER.map((area) => {
+      const areaRows = rows.filter((r) => r.item.area === area);
+      return { area, rows: areaRows, answered: areaRows.filter((r) => r.result.status).length };
     }),
+    tasks: rows
+      .filter((r) => r.result.status === 'NOT_BUILT' || r.result.status === 'PARTIAL')
+      .sort((a, b) => (a.result.status === b.result.status ? 0 : a.result.status === 'NOT_BUILT' ? -1 : 1)),
+    toCheck: rows.filter((r) => r.result.status === 'NEEDS_CHECK'),
+    risks: rows.filter((r) => r.result.risk),
   };
 }
+
+export const percent = (rate: number | null) => (rate === null ? '-' : `${Math.round(rate * 100)}%`);
+
+/** 대화 기록의 내 답 말풍선에 보여 줄 내용: 체크한 증빙, 사실 확인, 추가 질문, 숫자 입력 */
+export function answerDetails(item: CriteriaItem, answer: Answer | undefined): string[] {
+  if (!answer) return [];
+  const lines: string[] = [];
+  const facts = answer.facts ?? [];
+  if (item.factCheck && facts.length) {
+    lines.push(
+      facts.includes(NONE_FACT)
+        ? `확인: ${item.factCheck.noneLabel}`
+        : `확인: ${item.factCheck.options.filter((o) => facts.includes(o.id)).map((o) => o.label).join(', ')}`,
+    );
+  }
+  const extra = item.extra?.choices.find((c) => c.id === answer.extra);
+  if (item.extra && extra && item.extra.appliesTo.includes(answer.choiceId)) lines.push(`${item.extra.text} ${extra.label}`);
+  const held = item.checks.filter((c) => answer.checks.includes(c.id)).map((c) => c.label);
+  if (held.length) lines.push(`있는 증빙: ${held.join(', ')}`);
+  for (const field of item.numbers ?? []) {
+    const v = answer.values[field.key];
+    if (v) lines.push(`${field.label} ${Number(v).toLocaleString('ko-KR')}${field.unit}`);
+  }
+  return lines;
+}
+
+/** 서버 저장 API(/api/survey-responses)와 내보내기 파일에 쓰는 형태 */
+export function buildPayload(
+  profile: CompanyProfile,
+  items: CriteriaItem[],
+  answers: Record<string, Answer>,
+  results: Record<string, ItemResult>,
+) {
+  return {
+    criteria_version: CRITERIA_VERSION,
+    profile: { ...profile } as Record<string, string | null>,
+    answers: Object.fromEntries(
+      Object.entries(answers).map(([id, a]) => [
+        id,
+        { choice_id: a.choiceId, checks: a.checks, facts: a.facts, extra: a.extra ?? null, values: a.values, note: a.note ?? '' },
+      ]),
+    ),
+    results: items.map((item) => ({
+      item_id: item.id,
+      status: results[item.id]?.status ?? null,
+      reason: results[item.id]?.reason ?? '',
+    })),
+  };
+}
+
+export type SurveyPayload = ReturnType<typeof buildPayload>;

@@ -6,40 +6,53 @@ import { useSurvey } from '../hooks/useSurvey';
 
 export function SurveyPage() {
   const survey = useSurvey();
-  const { currentQuestion: question, questions, view, step } = survey;
+  const { currentItem, items, view, step } = survey;
   const isSummary = view === 'summary';
 
   return (
-    // 진단 중에는 페이지가 스크롤되지 않고 한 화면 안에 모두 보이도록 높이를 맞춘다. 응답 요약은 길어서 평소처럼 스크롤한다.
+    // 진단 중에는 페이지가 스크롤되지 않고 한 화면 안에 모두 보이도록 높이를 맞춘다. 결과 화면은 길어서 평소처럼 스크롤한다.
     <main className={isSummary ? 'page' : 'page page--fit'}>
       <div className="page__head">
         <div>
           <p className="breadcrumb">
             <span>ESG 진단</span>
             <span aria-hidden="true">›</span>
-            <span>{isSummary ? '응답 요약' : '진단 설문'}</span>
+            <span>{isSummary ? '진단 결과' : '증빙 진단'}</span>
           </p>
-          <h1>{isSummary ? 'ESG 진단 응답 요약' : 'K-ESG 기반 ESG 진단 설문'}</h1>
+          <h1>{isSummary ? '원청 점검 대비 진단 결과' : '공급망 대응 K-ESG 증빙 진단'}</h1>
           <p className="page__lead">
             {isSummary
-              ? '선택한 응답을 K-ESG 진단항목별로 모아 보고, 보완이 필요한 항목을 확인합니다.'
-              : '진단 도우미가 한 번에 한 가지씩 묻고, 답은 선택지를 눌러서 고릅니다. 고른 답은 K-ESG 진단항목 기준으로 정리됩니다.'}
+              ? '항목별 상태와 충족률을 확인하고, 필요한 증빙과 보강 과제를 정리합니다.'
+              : '원청이 실제로 묻는 기초 25개 항목을 쉬운 질문으로 확인합니다. 답은 선택지와 증빙 체크로 고르고, 상태는 규칙으로 정합니다.'}
           </p>
         </div>
-        <span className="pill">예상 소요 시간 약 10분</span>
+        <span className="pill">예상 소요 시간 약 20분</span>
       </div>
 
       <div className="layout">
         {isSummary ? (
-          <SummaryView profile={survey.profile} questions={questions} answers={survey.answers} onEdit={survey.goTo} />
-        ) : question ? (
+          <SummaryView
+            profile={survey.profile}
+            items={items}
+            answers={survey.answers}
+            results={survey.results}
+            serverId={survey.serverId}
+            sync={survey.sync}
+            onEdit={survey.goTo}
+          />
+        ) : currentItem ? (
           <InterviewChat
             profile={survey.profile}
-            questions={questions}
+            items={items}
             answers={survey.answers}
+            results={survey.results}
             step={step}
             savedAt={survey.savedAt}
+            sync={survey.sync}
             onSelect={survey.selectChoice}
+            onToggleCheck={survey.toggleCheck}
+            onToggleFact={survey.toggleFact}
+            onExtra={survey.setExtra}
             onValue={survey.setValue}
             onNote={survey.setNote}
             onJump={survey.goTo}
@@ -50,7 +63,7 @@ export function SurveyPage() {
           <CompanyInfoStep
             profile={survey.profile}
             complete={survey.profileComplete}
-            questionCount={questions.length}
+            questionCount={items.length}
             onChange={survey.setProfileField}
             onNext={survey.next}
           />
@@ -60,9 +73,9 @@ export function SurveyPage() {
           view={view}
           step={step}
           profileComplete={survey.profileComplete}
-          questions={questions}
-          excluded={survey.excluded}
+          items={items}
           answers={survey.answers}
+          results={survey.results}
           onJump={survey.goTo}
         />
       </div>

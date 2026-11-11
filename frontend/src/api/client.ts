@@ -11,6 +11,8 @@ export interface Company {
   created_at: string;
 }
 
+export type SourceType = 'PDF' | 'TEXT';
+
 export interface Report {
   id: number;
   company_id: number;
@@ -20,6 +22,33 @@ export interface Report {
   file_size: number;
   page_count: number;
   uploaded_at: string;
+  /** PDF: 보고서 파일, TEXT: 붙여넣은 문안 (예전 기록에는 없을 수 있다) */
+  source_type?: SourceType;
+}
+
+export type SurveyStatus = 'CONFIRMED' | 'PARTIAL' | 'NOT_BUILT' | 'NOT_APPLICABLE' | 'NEEDS_CHECK';
+
+export interface SurveyResponseBody {
+  criteria_version: string;
+  profile: Record<string, string | null>;
+  answers: Record<
+    string,
+    { choice_id: string; checks: string[]; facts: string[]; extra: string | null; values: Record<string, string>; note: string }
+  >;
+  results: Array<{ item_id: string; status: SurveyStatus | null; reason: string }>;
+}
+
+export interface SurveyResponse extends SurveyResponseBody {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  summary: {
+    total: number;
+    answered: number;
+    counts: Record<SurveyStatus, number>;
+    fulfillment_rate: number | null;
+    progress_rate: number;
+  };
 }
 
 export interface JobEvent {
@@ -70,6 +99,7 @@ export type AiVerdict = 'LIKELY_GREENWASHING' | 'NEEDS_EVIDENCE' | 'ACCEPTABLE';
 export interface FindingsResponse {
   job_id: number;
   report_title: string;
+  source_type?: SourceType;
   sentence_count: number | null;
   summary: {
     total: number;
@@ -125,6 +155,27 @@ export const api = {
     form.append('report_year', String(reportYear));
     return request<Report>(`/companies/${companyId}/reports`, { method: 'POST', body: form });
   },
+
+  submitText: (companyId: number, title: string, text: string) =>
+    request<Report>(`/companies/${companyId}/text-submissions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, text }),
+    }),
+
+  createSurveyResponse: (body: SurveyResponseBody) =>
+    request<SurveyResponse>('/survey-responses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+
+  updateSurveyResponse: (id: string, body: SurveyResponseBody) =>
+    request<SurveyResponse>(`/survey-responses/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
 
   createJob: (reportId: number) => request<Job>(`/reports/${reportId}/analysis-jobs`, { method: 'POST' }),
 

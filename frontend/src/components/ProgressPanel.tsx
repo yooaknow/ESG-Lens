@@ -1,39 +1,34 @@
-import type { Answer, Area, Question, View } from '../types';
-import { AREA_LABEL, AREA_ORDER } from '../data/surveyData';
-import { Badge } from '../seed-design/ui/badge';
+import type { Answer, Area, CriteriaItem, ItemResult, View } from '../types';
+import { CRITERIA } from '../data/criteria';
+import { AREA_LABEL, AREA_ORDER, STATUS_LABEL, STATUS_ORDER } from '../data/surveyData';
 import { Callout } from '../seed-design/ui/callout';
+import { percent, summarize } from '../utils/summary';
 import { CheckIcon, LeafIcon } from './icons';
 
 interface Props {
   view: View;
   step: number;
   profileComplete: boolean;
-  questions: Question[];
-  excluded: Question[];
+  items: CriteriaItem[];
   answers: Record<string, Answer>;
+  results: Record<string, ItemResult>;
   onJump: (step: number) => void;
 }
 
-type Status = 'done' | 'current' | 'todo';
+type RowStatus = 'done' | 'current' | 'todo';
 
-export function ProgressPanel({ view, step, profileComplete, questions, excluded, answers, onJump }: Props) {
-  const answeredTotal = questions.filter((q) => answers[q.id]).length;
-  const percent = questions.length ? Math.round((answeredTotal / questions.length) * 100) : 0;
-  const currentArea: Area | 'BASIC' | null = view === 'summary' ? null : step === 0 ? 'BASIC' : questions[step - 1]?.area;
+export function ProgressPanel({ view, step, profileComplete, items, answers, results, onJump }: Props) {
+  const summary = summarize(CRITERIA, answers, results);
+  const currentArea: Area | 'BASIC' | null = view === 'summary' ? null : step === 0 ? 'BASIC' : items[step - 1]?.area;
 
   const areaRows = AREA_ORDER.map((area) => {
-    const areaQuestions = questions.filter((q) => q.area === area);
-    const answered = areaQuestions.filter((q) => answers[q.id]).length;
-    const firstOpen = areaQuestions.find((q) => !answers[q.id]) ?? areaQuestions[0];
-    const status: Status =
-      currentArea === area ? 'current' : areaQuestions.length > 0 && answered === areaQuestions.length ? 'done' : 'todo';
-    return { area, answered, total: areaQuestions.length, status, target: questions.indexOf(firstOpen) + 1 };
+    const areaItems = items.filter((q) => q.area === area);
+    const answered = areaItems.filter((q) => results[q.id]?.status).length;
+    const firstOpen = areaItems.find((q) => !results[q.id]?.status) ?? areaItems[0];
+    const status: RowStatus =
+      currentArea === area ? 'current' : areaItems.length > 0 && answered === areaItems.length ? 'done' : 'todo';
+    return { area, answered, total: areaItems.length, status, target: items.indexOf(firstOpen) + 1 };
   });
-
-  const branchNotes = [
-    ...questions.filter((q) => q.appliesTo).map((q) => ({ included: true, q })),
-    ...excluded.map((q) => ({ included: false, q })),
-  ];
 
   return (
     <aside className="side-panel" aria-label="진단 진행 현황">
@@ -44,19 +39,17 @@ export function ProgressPanel({ view, step, profileComplete, questions, excluded
           </span>
           <div>
             <strong>진단 진행 현황</strong>
-            <span>선택지 응답 기준</span>
+            <span>공급망 대응 K-ESG 기초 {summary.total}개 항목</span>
           </div>
         </div>
 
         <div className="overall">
           <div className="overall__numbers">
-            <span>전체 응답</span>
-            <strong>
-              {answeredTotal} / {questions.length}
-            </strong>
+            <span>진행률</span>
+            <strong>{percent(summary.progressRate)}</strong>
           </div>
           <div className="progress-track progress-track--thin" aria-hidden="true">
-            <div className="progress-track__bar" style={{ width: `${percent}%` }} />
+            <div className="progress-track__bar" style={{ width: `${summary.progressRate * 100}%` }} />
           </div>
         </div>
 
@@ -92,29 +85,26 @@ export function ProgressPanel({ view, step, profileComplete, questions, excluded
         </ol>
       </div>
 
-      {profileComplete && branchNotes.length > 0 && (
-        <div className="card side-card">
-          <strong className="side-card__subtitle">기본정보에 따른 문항 분기</strong>
-          <ul className="branch-list">
-            {branchNotes.map(({ included, q }) => (
-              <li key={q.id} className={included ? 'is-included' : 'is-excluded'}>
-                <Badge tone={included ? 'positive' : 'neutral'} variant="weak">
-                  {included ? '포함' : '제외'}
-                </Badge>
-                <span>
-                  {q.topic}
-                  <small>{q.appliesTo?.label}</small>
-                </span>
-              </li>
-            ))}
-          </ul>
+      <div className="card side-card">
+        <div className="fulfillment">
+          <span>충족률</span>
+          <strong>{percent(summary.fulfillmentRate)}</strong>
+          <small>확인됨 {summary.counts.CONFIRMED}개 ÷ 비적용을 뺀 {summary.total - summary.counts.NOT_APPLICABLE}개</small>
         </div>
-      )}
+        <ul className="status-counts">
+          {STATUS_ORDER.map((s) => (
+            <li key={s} className={`status-count status-count--${s}`}>
+              <span>{STATUS_LABEL[s]}</span>
+              <strong>{summary.counts[s]}</strong>
+            </li>
+          ))}
+        </ul>
+      </div>
 
       <Callout
         tone="neutral"
-        title="응답 처리 방식"
-        description="질문은 대화로 보여 주고 답은 선택지로만 받습니다. 선택지마다 대응 수준이 정해져 있어 AI 해석 없이 같은 기준으로 분류됩니다."
+        title="판정 방식"
+        description="질문은 대화로 보여 주고 답은 선택지와 증빙 체크로만 받습니다. 상태는 판정 기준표의 규칙으로 정하며 AI는 판정에 쓰지 않습니다."
       />
     </aside>
   );

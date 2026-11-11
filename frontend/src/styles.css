@@ -591,12 +591,156 @@ body {
   margin-top: 14px;
 }
 
+.required-mark {
+  margin-left: 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--seed-color-fg-critical);
+}
+
+.composer-hint {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-inner);
+  background: var(--seed-color-bg-informative-weak, var(--canvas));
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-sub);
+}
+
+.evidence-part {
+  display: grid;
+  gap: 6px;
+}
+
+.evidence-part__label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.number-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 14px;
+}
+
+.chat-reason {
+  max-width: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-align: right;
+}
+
+.chat-derived {
+  margin-bottom: 6px !important;
+  font-size: 14px;
+}
+
+.autosave.is-error {
+  color: var(--seed-color-fg-critical);
+}
+
+/* 오른쪽 패널: 충족률과 상태별 개수 */
+.fulfillment {
+  display: grid;
+  gap: 2px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.fulfillment span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.fulfillment strong {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--brand-fg);
+}
+
+.fulfillment small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.status-counts {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+
+.status-count span {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.status-count strong {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.status-count--CONFIRMED strong {
+  color: var(--seed-color-fg-positive);
+}
+
+.status-count--PARTIAL strong {
+  color: var(--seed-color-fg-warning);
+}
+
+.status-count--NOT_BUILT strong {
+  color: var(--seed-color-fg-critical);
+}
+
+.status-count--NEEDS_CHECK strong {
+  color: var(--seed-color-fg-informative);
+}
+
+.status-count--NOT_APPLICABLE strong {
+  color: var(--muted);
+}
+
 .link.note-toggle {
   margin: 0 0 0 auto;
 }
 
 .interview .step-card__foot {
   margin-top: 16px;
+}
+
+/* 문안 검사 입력 */
+.mode-switch {
+  margin-top: 18px;
+}
+
+.paste-field {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-top: 16px;
+}
+
+.paste-field > * {
+  width: 100%;
+}
+
+.paste-field > .link {
+  width: auto;
+}
+
+.paste-field__input {
+  min-height: 180px;
 }
 
 /* 기업 기본정보 */
@@ -879,7 +1023,11 @@ body {
   font-weight: 800;
 }
 
-.stat--READY strong {
+.stat-row--5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.stat--CONFIRMED strong {
   color: var(--seed-color-fg-positive);
 }
 
@@ -888,13 +1036,134 @@ body {
   color: var(--seed-color-fg-warning);
 }
 
-.stat--NONE strong,
+.stat--NOT_BUILT strong,
 .stat--sev-HIGH strong {
   color: var(--seed-color-fg-critical);
 }
 
-.stat--UNKNOWN strong,
+.stat--NEEDS_CHECK strong {
+  color: var(--seed-color-fg-informative);
+}
+
+.stat--NOT_APPLICABLE strong,
 .stat--sev-LOW strong {
+  color: var(--muted);
+}
+
+/* 진단 결과: 충족률과 진행률 */
+.kpi-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 10px;
+}
+
+.kpi {
+  display: grid;
+  gap: 2px;
+  padding: 18px 20px;
+  border-radius: var(--radius-inner);
+  background: var(--canvas);
+}
+
+.kpi span {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-sub);
+}
+
+.kpi strong {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.kpi small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kpi--main {
+  background: var(--brand-weak);
+}
+
+.kpi--main strong {
+  color: var(--brand-fg);
+}
+
+.sync-note {
+  margin: 6px 0 0 !important;
+  font-size: 13px !important;
+  color: var(--muted) !important;
+}
+
+.sync-note.is-error {
+  color: var(--seed-color-fg-critical) !important;
+}
+
+/* 진단 결과: 보강 과제와 담당자 확인할 일 */
+.task-list {
+  padding: 18px 20px;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--border);
+}
+
+.task-list__title {
+  display: block;
+  margin-bottom: 10px;
+  font-size: 15px;
+}
+
+.task-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.task-list li {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.task-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.task-list__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-list p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text-sub);
+}
+
+.task-list__label {
+  display: inline-block;
+  min-width: 84px;
+  margin-right: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.result-level {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.result-sub {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -930,15 +1199,15 @@ body {
 }
 
 .summary-table th:nth-child(1) {
-  width: 27%;
+  width: 26%;
 }
 
 .summary-table th:nth-child(2) {
-  width: 30%;
+  width: 20%;
 }
 
-.summary-table th:nth-child(4) {
-  width: 96px;
+.summary-table th:nth-child(3) {
+  width: 92px;
 }
 
 .link {
@@ -1581,7 +1850,9 @@ body {
   }
 
   .profile-summary,
-  .stat-row {
+  .stat-row,
+  .stat-row--5,
+  .kpi-row {
     grid-template-columns: repeat(2, 1fr);
   }
 }

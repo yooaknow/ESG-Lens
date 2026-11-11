@@ -33,7 +33,7 @@ export function CompanyInfoStep({ profile, complete, questionCount, onChange, on
           <br />
           회사 정보를 선택해 주세요
         </h2>
-        <p className="question__help">선택한 정보에 따라 이후 진단 문항이 달라집니다. 입력한 내용은 언제든 다시 바꿀 수 있습니다.</p>
+        <p className="question__help">원청 점검에 대비한 진단에 함께 기록합니다. 직원 수에 따라 법정 의무 안내가 달라지고, 입력한 내용은 언제든 다시 바꿀 수 있습니다.</p>
 
         <div className="profile-fields">
           {PROFILE_FIELDS.map((field) => (
@@ -61,7 +61,7 @@ export function CompanyInfoStep({ profile, complete, questionCount, onChange, on
 
       <div className="step-card__foot">
         <span className="step-card__hint">
-          {complete ? `선택한 정보 기준으로 진단 문항 ${questionCount}개가 준비되었습니다.` : '네 항목을 모두 선택하면 진단 문항이 준비됩니다.'}
+          {complete ? `공급망 대응 K-ESG 기초 25개 항목을 질문 ${questionCount}개로 확인합니다.` : '네 항목을 모두 선택하면 진단을 시작할 수 있습니다.'}
         </span>
         <ActionButton variant="brandSolid" size="large" disabled={!complete} onClick={onNext}>
           진단 문항 시작

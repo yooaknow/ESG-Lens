@@ -1,18 +1,25 @@
 export type Area = 'E' | 'S' | 'G';
 
-/** 선택지가 뜻하는 대응 수준. 응답 요약과 보완 항목 정리에 쓴다. */
-export type Readiness = 'READY' | 'PARTIAL' | 'NONE' | 'UNKNOWN';
+/**
+ * 판정 기준표의 상태 5종.
+ * 확인됨: 기본 요건과 필수 증빙을 갖춤, 부분확인: 활동은 있으나 증빙이 일부 빠짐,
+ * 미구축: 기본 요건 미충족, 비적용: 법이나 사업 구조상 해당 없음, 확인필요: 모름 또는 담당자 확인 필요
+ */
+export type Status = 'CONFIRMED' | 'PARTIAL' | 'NOT_BUILT' | 'NOT_APPLICABLE' | 'NEEDS_CHECK';
 
-export type Industry = 'MANUFACTURING' | 'CONSTRUCTION' | 'SERVICE' | 'IT' | 'OTHER';
+/** 점검 유형: 단계형(5단계), 선택형(5요건), 추세형(5개년 원단위) */
+export type CheckType = 'STAGE' | 'REQUIREMENT' | 'TREND';
+
+export type Industry = 'AUTO_PARTS' | 'ELECTRONICS_PARTS' | 'METAL_MACHINING' | 'OTHER_MANUFACTURING';
+export type EmployeeRange = 'UNDER_30' | 'FROM_30_TO_49' | 'FROM_50_TO_299' | 'OVER_300';
 export type Listing = 'LISTED' | 'UNLISTED';
-export type EmployeeRange = 'UNDER_50' | 'FROM_50_TO_299' | 'OVER_300';
-export type SupplierStatus = 'YES' | 'NO';
+export type ClientType = 'DOMESTIC_AUTO' | 'GLOBAL_AUTO' | 'ELECTRONICS' | 'OTHER';
 
 export interface CompanyProfile {
   industry: Industry | null;
-  listing: Listing | null;
   employees: EmployeeRange | null;
-  supplier: SupplierStatus | null;
+  listing: Listing | null;
+  client: ClientType | null;
 }
 
 export interface ProfileOption {
@@ -27,39 +34,131 @@ export interface ProfileField {
   options: ProfileOption[];
 }
 
-export type FollowUp =
-  | { kind: 'number'; key: string; label: string; unit: string; placeholder?: string }
-  | { kind: 'text'; key: string; label: string; placeholder?: string }
-  | { kind: 'evidence'; key: string; label: string; accept?: string };
+/** 선택지를 골랐을 때 판정이 이어지는 방식 */
+export type ChoiceOutcome =
+  /** 아래 증빙 체크로 판정한다 */
+  | { kind: 'evaluate' }
+  /** 고르면 바로 상태가 정해진다. 비적용은 선택지로 고를 수 없다 */
+  | { kind: 'status'; status: Exclude<Status, 'NOT_APPLICABLE'> }
+  /** 사실 확인 질문(설비, 물질, 작업)으로 비적용 여부를 가린다 */
+  | { kind: 'factCheck' };
 
 export interface Choice {
   id: string;
   label: string;
-  readiness: Readiness;
-  followUps?: FollowUp[];
+  outcome: ChoiceOutcome;
+  /** 고른 뒤 함께 보여 줄 안내 */
+  hint?: string;
+  /** 법 위반 가능성처럼 결과 화면에 따로 표시할 위험 */
+  risk?: string;
+  /** 위험 표시를 상시 근로자 30인 이상일 때만 할지 */
+  riskWhenEmployees30?: boolean;
 }
 
-export interface Question {
+export interface EvidenceCheck {
+  id: string;
+  label: string;
+  /** 확인됨 판정에 꼭 필요한 증빙 */
+  required?: boolean;
+  /** 여러 하위 항목으로 나눠 판정하는 문항에서 이 증빙이 속한 하위 항목 */
+  part?: string;
+}
+
+export interface FactCheck {
+  question: string;
+  options: Array<{ id: string; label: string }>;
+  noneLabel: string;
+  /** 모두 해당 없을 때 저장할 비적용 사유 */
+  naReason: string;
+  /** 하나라도 해당하면: 바로 미구축 또는 증빙 체크로 판정 */
+  ifPresent: 'NOT_BUILT' | 'evaluate';
+}
+
+export interface ExtraQuestion {
+  id: string;
+  text: string;
+  /** 이 질문을 함께 묻는 1차 선택지 */
+  appliesTo: string[];
+  choices: Array<{ id: string; label: string; status?: Exclude<Status, 'NOT_APPLICABLE' | 'CONFIRMED'>; risk?: string }>;
+}
+
+export interface NumberField {
+  key: string;
+  label: string;
+  unit: string;
+}
+
+/** 대기와 소음, 용수와 폐수처럼 하위 항목을 따로 판정한 뒤 합치는 문항 */
+export interface ItemPart {
+  id: string;
+  label: string;
+  /** all: 모든 증빙이 있어야 확인됨, any: 하나만 있어도 확인됨 */
+  mode: 'all' | 'any';
+  /** 이 선택지를 고르면 이 하위 항목만 비적용 */
+  notApplicableWhen?: string;
+  naReason?: string;
+}
+
+/** 판정 기준표 한 줄 (공급망 대응 K-ESG 기초 진단항목) */
+export interface CriteriaItem {
+  /** 분류번호, 예: E-1-3 */
   id: string;
   area: Area;
-  topic: string;
-  /** 응답을 연결할 K-ESG 진단항목 이름 */
-  kesgItem: string;
-  text: string;
+  /** 영역 안의 범주, 예: 환경경영 체계 */
+  category: string;
+  title: string;
+  checkType: CheckType;
+  /** 일상 언어로 바꾼 스크리닝 질문. 따로 묻지 않는 항목은 빈 문자열 */
+  question: string;
   help?: string;
   choices: Choice[];
-  /** 기업 기본정보에 따라 문항을 넣거나 뺄 때 쓰는 분기 조건 */
-  appliesTo?: {
-    label: string;
-    test: (profile: CompanyProfile) => boolean;
-  };
+  checks: EvidenceCheck[];
+  /** 증빙 체크 위에 보여 줄 문장 */
+  checksPrompt?: string;
+  /** 증빙 체크로 판정할 때 증빙이 하나도 없으면 */
+  noneChecked: 'PARTIAL' | 'NOT_BUILT';
+  /** 이 증빙들만 부분확인으로 인정한다. 없으면 아무 증빙이나 */
+  partialIf?: string[];
+  /** 확인됨이면서 이 증빙까지 있으면 덧붙일 설명 */
+  bonus?: { check: string; text: string };
+  factCheck?: FactCheck;
+  extra?: ExtraQuestion;
+  numbers?: NumberField[];
+  parts?: ItemPart[];
+  /** 따로 묻지 않고 다른 항목의 판정을 따르는 항목 */
+  derivedFrom?: string;
+  confirmedCondition: string;
+  requiredEvidence: string;
+  notApplicable: string;
+  improvement: string;
+  saq: string;
+  period: string;
+  note?: string;
 }
 
 export interface Answer {
   choiceId: string;
-  /** 후속 입력값. 키는 FollowUp.key, 증빙은 파일 이름을 담는다. */
+  /** 갖고 있다고 체크한 증빙 id */
+  checks: string[];
+  /** 사실 확인 질문에서 체크한 항목 id. 모두 해당 없으면 ['none'] */
+  facts: string[];
+  extra?: string;
+  /** 숫자 입력값 */
   values: Record<string, string>;
   note?: string;
+}
+
+export interface ItemResult {
+  itemId: string;
+  /** 아직 답을 끝내지 않았으면 null */
+  status: Status | null;
+  reason: string;
+  /** 확인됨이 되려면 더 필요한 필수 증빙 */
+  missing: string[];
+  risk?: string;
+  naReason?: string;
+  /** 보유 연수, 재해율처럼 함께 보여 줄 값 */
+  level?: string;
 }
 
 export type View = 'survey' | 'summary';
