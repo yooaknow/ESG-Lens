@@ -1,6 +1,10 @@
-"""PDF 보고서에서 페이지 번호가 붙은 문장 목록을 만든다."""
+"""PDF 보고서나 붙여 넣은 문안에서 위치 번호가 붙은 문장 목록을 만든다.
+
+PDF는 쪽 번호를, 붙여 넣은 문안은 문단 번호를 page에 담는다. 문장을 나누는 기준은 두 경우가 같다.
+"""
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -13,6 +17,8 @@ HEADING_MAX_CHARS = 25
 _SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")
 _LINE_END = re.compile(r"[.!?。:]$")
 _SPACES = re.compile(r"\s+")
+# 붙여 넣은 문안의 글머리 기호. 번호 목록(1.)은 문장 나누기에서 짧은 조각으로 떨어지므로 따로 빼지 않는다.
+_BULLET = re.compile(r"^(?:[-*•\u00b7▪◦○●■□▶►–—]|\d{1,2}\)|[①-⑳])\s*")
 
 
 class ExtractionError(Exception):
@@ -52,9 +58,36 @@ def extract_sentences(path: Path) -> list[Sentence]:
             "텍스트를 추출할 수 없는 문서입니다. 스캔 이미지로 된 PDF는 문자 인식(OCR) 기능을 추가한 뒤 지원할 예정입니다.",
         )
 
+    return split_sentences((page_no, _blocks(raw)) for page_no, raw in enumerate(pages, start=1))
+
+
+def split_paragraphs(text: str) -> list[str]:
+    """붙여 넣은 문안을 문단으로 나눈다. 빈 줄이 아닌 줄 하나를 문단 하나로 본다.
+
+    한국어 개조식 문안(~함, ~임)과 글머리 목록은 줄 끝에 마침표가 없어 줄을 이어 붙이면 항목이 섞이므로,
+    줄바꿈 하나도 문단 경계로 다룬다. 글머리 기호는 떼어 낸다.
+    """
+    paragraphs = []
+    for line in text.splitlines():
+        line = _BULLET.sub("", _SPACES.sub(" ", line).strip())
+        if line:
+            paragraphs.append(line)
+    return paragraphs
+
+
+def text_sentences(text: str) -> list[Sentence]:
+    """붙여 넣은 문안에서 문단 번호가 붙은 문장 목록을 만든다."""
+    sentences = split_sentences((no, [paragraph]) for no, paragraph in enumerate(split_paragraphs(text), start=1))
+    if not sentences:
+        raise ExtractionError("NO_TEXT", f"검사할 문장을 찾지 못했습니다. {MIN_SENTENCE_CHARS}자 이상인 문장을 입력해 주세요.")
+    return sentences
+
+
+def split_sentences(units: Iterable[tuple[int, Iterable[str]]]) -> list[Sentence]:
+    """(위치 번호, 문단 목록) 묶음을 받아 문장마다 전체 순번과 위치 번호를 붙인다. 너무 짧은 조각은 뺀다."""
     sentences: list[Sentence] = []
-    for page_no, raw in enumerate(pages, start=1):
-        for block in _blocks(raw):
+    for page_no, blocks in units:
+        for block in blocks:
             for chunk in _SENTENCE_END.split(block):
                 chunk = chunk.strip()
                 if len(chunk) >= MIN_SENTENCE_CHARS:

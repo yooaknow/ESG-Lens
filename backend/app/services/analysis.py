@@ -1,6 +1,8 @@
 """분석 작업 실행. API 요청과 분리된 백그라운드 작업으로 돌아간다.
 
-텍스트 추출 → 규칙 기반 1차 탐지 → (켜져 있으면) Claude 2차 검토 순서로 진행한다.
+문장 나누기 → 규칙 기반 1차 탐지 → (켜져 있으면) LLM 2차 검토 순서로 진행한다.
+PDF 보고서는 쪽 단위로 텍스트를 추출하고, 붙여 넣은 문안은 문단 단위로 나눈다. 두 경우 모두 같은 기준으로
+문장을 나누며 Finding.page에는 쪽 번호나 문단 번호가 들어간다.
 AI 검토가 꺼져 있거나 실패해도 규칙 기반 결과로 작업을 완료한다.
 """
 
@@ -11,10 +13,10 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from ..models import AnalysisJob, Finding, JobEvent, JobStatus, utcnow
+from ..models import AnalysisJob, Finding, JobEvent, JobStatus, Report, SourceType, utcnow
 from .ai_review import ReviewCandidate, ReviewContext, Reviewer, ReviewUnavailable
 from .detector import detect
-from .pdf_text import ExtractionError, extract_sentences
+from .pdf_text import ExtractionError, Sentence, extract_sentences, text_sentences
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +30,16 @@ VERDICT_LABEL = {
 def _event(session: Session, job: AnalysisJob, event_type: str, message: str) -> None:
     session.add(JobEvent(job_id=job.id, event_type=event_type, message=message))
     session.commit()
+
+
+def _sentences(report: Report) -> tuple[list[Sentence], str]:
+    """보고서 종류에 맞게 문장을 나누고, 진행 기록에 남길 문구를 함께 돌려준다."""
+    if report.source_type == SourceType.TEXT:
+        sentences = text_sentences(report.source_text or "")
+        return sentences, f"문단 {report.page_count}개에서 문장 {len(sentences)}개를 나눴습니다."
+    sentences = extract_sentences(Path(report.stored_path))
+    pages = max((s.page for s in sentences), default=0)
+    return sentences, f"{pages}쪽에서 문장 {len(sentences)}개를 추출했습니다."
 
 
 def _review_with_ai(session: Session, job: AnalysisJob, findings: list[Finding], reviewer: Reviewer | None) -> None:
@@ -100,7 +112,7 @@ def run_analysis(session_factory: sessionmaker[Session], job_id: int, reviewer: 
         _event(session, job, "STARTED", "분석을 시작했습니다.")
 
         try:
-            sentences = extract_sentences(Path(job.report.stored_path))
+            sentences, extracted = _sentences(job.report)
         except ExtractionError as exc:
             job.status = JobStatus.FAILED
             job.error_code = exc.code
@@ -110,8 +122,7 @@ def run_analysis(session_factory: sessionmaker[Session], job_id: int, reviewer: 
             _event(session, job, "FAILED", exc.message)
             return
 
-        pages = max(s.page for s in sentences)
-        _event(session, job, "TEXT_EXTRACTED", f"{pages}쪽에서 문장 {len(sentences)}개를 추출했습니다.")
+        _event(session, job, "TEXT_EXTRACTED", extracted)
 
         findings = []
         for sentence in sentences:
@@ -145,7 +156,7 @@ def run_analysis(session_factory: sessionmaker[Session], job_id: int, reviewer: 
         job.status = JobStatus.COMPLETED
         job.finished_at = utcnow()
         session.commit()
-        _event(session, job, "COMPLETED", "분석이 완료되었습니다. 외부 근거 교차 검증은 다음 단계에서 진행됩니다.")
+        _event(session, job, "COMPLETED", "분석이 완료되었습니다.")
     except Exception:  # 예상하지 못한 오류도 작업 상태에 남겨 화면이 대기 상태로 멈추지 않게 한다.
         logger.exception("analysis job %s failed", job_id)
         session.rollback()

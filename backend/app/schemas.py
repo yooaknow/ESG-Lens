@@ -49,12 +49,28 @@ class JobSummary(BaseModel):
     finished_at: UtcDatetime | None
 
 
+class TextSubmissionCreate(BaseModel):
+    """PDF 대신 붙여 넣은 문안. 길이 검사는 오류 코드를 구분하려고 라우터에서 한다."""
+
+    title: str = Field(min_length=1, max_length=200)
+    text: str
+
+    @field_validator("title")
+    @classmethod
+    def strip_title(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("제목을 입력해 주세요.")
+        return value
+
+
 class ReportOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     company_id: int
     title: str
+    source_type: str
     report_year: int
     original_filename: str
     file_size: int
@@ -137,6 +153,8 @@ class FindingSummary(BaseModel):
 class FindingsOut(BaseModel):
     job_id: int
     report_title: str
+    source_type: str
     sentence_count: int | None
     summary: FindingSummary
     items: list[FindingOut]
+

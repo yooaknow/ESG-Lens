@@ -82,6 +82,7 @@ def list_findings(
     return FindingsOut(
         job_id=job.id,
         report_title=job.report.title,
+        source_type=job.report.source_type,
         sentence_count=job.sentence_count,
         summary=FindingSummary(
             total=len(all_findings),

@@ -25,6 +25,7 @@ def test_upload_analyze_and_read_findings(client: TestClient, company_id: int, s
     assert res.status_code == 201
     report = res.json()
     assert report["page_count"] == 3
+    assert report["source_type"] == "PDF"
 
     res = client.post(f"/api/reports/{report['id']}/analysis-jobs")
     assert res.status_code == 202
@@ -37,8 +38,11 @@ def test_upload_analyze_and_read_findings(client: TestClient, company_id: int, s
     assert job["finding_count"] == 10
     assert [e["event_type"] for e in job["events"]] == ["STARTED", "TEXT_EXTRACTED", "DETECTED", "AI_SKIPPED", "COMPLETED"]
     assert job["ai_status"] == "SKIPPED"
+    assert job["events"][1]["message"] == "3쪽에서 문장 17개를 추출했습니다."
+    assert job["events"][-1]["message"] == "분석이 완료되었습니다."
 
     body = client.get(f"/api/analysis-jobs/{job_id}/findings").json()
+    assert body["source_type"] == "PDF"
     assert body["summary"] == {
         "total": 10,
         "by_severity": {"MEDIUM": 5, "HIGH": 4, "LOW": 1},

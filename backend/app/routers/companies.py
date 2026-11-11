@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
@@ -7,14 +8,15 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..errors import ApiError
-from ..models import Company, Report
-from ..schemas import CompanyCreate, CompanyOut, JobSummary, ReportOut
-from ..services.pdf_text import ExtractionError, count_pages
+from ..models import Company, Report, SourceType
+from ..schemas import CompanyCreate, CompanyOut, JobSummary, ReportOut, TextSubmissionCreate
+from ..services.pdf_text import MIN_SENTENCE_CHARS, ExtractionError, count_pages, split_paragraphs, text_sentences
 
 router = APIRouter(prefix="/api/companies", tags=["기업 및 보고서"])
 
 PDF_MAGIC = b"%PDF-"
 CHUNK = 1024 * 1024
+MAX_TEXT_CHARS = 20_000
 
 
 def _get_company(db: Session, company_id: int) -> Company:
@@ -108,6 +110,48 @@ async def upload_report(
         stored_path=str(target),
         file_size=size,
         page_count=page_count,
+    )
+    db.add(report)
+    db.commit()
+    return to_report_out(report)
+
+
+@router.post(
+    "/{company_id}/text-submissions",
+    response_model=ReportOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="문안 붙여 넣기",
+    description=(
+        "PDF 보고서가 없을 때 고객사에 낼 답변이나 ESG 소개 문안을 붙여 넣어 검사합니다. "
+        "빈 줄이 아닌 줄 하나를 문단 하나로 보고, 결과의 page에는 문단 번호가 들어갑니다. "
+        "분석은 PDF와 같은 분석 요청 API로 시작합니다."
+    ),
+)
+def submit_text(company_id: int, payload: TextSubmissionCreate, db: Session = Depends(get_db)) -> ReportOut:
+    _get_company(db, company_id)
+
+    text = payload.text.strip()
+    if len(text) > MAX_TEXT_CHARS:
+        raise ApiError(400, "TEXT_TOO_LONG", f"문안은 {MAX_TEXT_CHARS:,}자 이하로 입력해 주세요.")
+    too_short = ApiError(400, "TEXT_TOO_SHORT", f"검사할 문장을 {MIN_SENTENCE_CHARS}자 이상 입력해 주세요.")
+    if len(text) < MIN_SENTENCE_CHARS:
+        raise too_short
+    try:
+        # 짧은 줄만 있으면 검사할 문장이 하나도 남지 않으므로 분석을 요청하기 전에 알려 준다.
+        text_sentences(text)
+    except ExtractionError as exc:
+        raise too_short from exc
+
+    report = Report(
+        company_id=company_id,
+        title=payload.title,
+        report_year=date.today().year,
+        original_filename="",
+        stored_path="",
+        file_size=len(text.encode("utf-8")),
+        page_count=len(split_paragraphs(text)),
+        source_type=SourceType.TEXT,
+        source_text=text,
     )
     db.add(report)
     db.commit()

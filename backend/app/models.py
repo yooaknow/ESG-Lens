@@ -1,6 +1,6 @@
 """7주차 데이터 모델 설계 중 업로드부터 결과 조회까지에 필요한 테이블을 먼저 구현한다.
 
-사용자(USER)와 외부 검증 자료(EVIDENCE)는 로그인과 외부 데이터 연동 단계에서 추가한다.
+보고서(REPORT)는 PDF 업로드와 붙여 넣은 문안을 함께 담는다. 사용자(USER)는 로그인 단계에서 추가한다.
 """
 
 from datetime import datetime, timezone
@@ -21,6 +21,11 @@ class JobStatus(StrEnum):
     PROCESSING = "PROCESSING"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
+
+
+class SourceType(StrEnum):
+    PDF = "PDF"
+    TEXT = "TEXT"
 
 
 class Company(Base):
@@ -46,8 +51,12 @@ class Report(Base):
     original_filename: Mapped[str] = mapped_column(String(255))
     stored_path: Mapped[str] = mapped_column(String(500))
     file_size: Mapped[int] = mapped_column(Integer)
+    # 붙여 넣은 문안(TEXT)은 파일이 없으므로 page_count에 문단 수를 담는다.
     page_count: Mapped[int] = mapped_column(Integer)
     uploaded_at: Mapped[datetime] = mapped_column(default=utcnow)
+    # 이전 DB에 열을 더할 때 기존 행이 PDF로 채워지도록 서버 기본값을 함께 둔다.
+    source_type: Mapped[str] = mapped_column(String(10), default=SourceType.PDF, server_default=SourceType.PDF.value)
+    source_text: Mapped[str | None] = mapped_column(Text)
 
     company: Mapped[Company] = relationship(back_populates="reports")
     jobs: Mapped[list["AnalysisJob"]] = relationship(
@@ -105,7 +114,7 @@ class Finding(Base):
     ai_reason: Mapped[str | None] = mapped_column(Text)
     ai_suggestion: Mapped[str | None] = mapped_column(Text)
     ai_evidence_needed: Mapped[str | None] = mapped_column(Text)
-    # 공시 데이터, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 채운다.
+    # 외부 근거 교차 검증은 하지 않기로 했다. 응답 형식을 유지하려고 NOT_CHECKED로만 둔다.
     verification_status: Mapped[str] = mapped_column(String(20), default="NOT_CHECKED")
 
     job: Mapped[AnalysisJob] = relationship(back_populates="findings")
@@ -121,3 +130,4 @@ class JobEvent(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
     job: Mapped[AnalysisJob] = relationship(back_populates="events")
+

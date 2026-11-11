@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import Settings
-from .db import Base, build_session_factory
+from .db import build_session_factory, init_schema
 from .errors import register_error_handlers
 from .routers import analysis, companies
 from .services.ai_review import build_reviewer
@@ -17,13 +17,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
-        Base.metadata.create_all(session_factory.kw["bind"])
+        init_schema(session_factory.kw["bind"])
         yield
 
     app = FastAPI(
         title="ESG-Lens API",
         version="0.1.0",
-        description="ESG 보고서 업로드, 그린워싱 의심 문장 분석 요청, 진행 상태 및 결과 조회 API",
+        description="ESG 보고서 업로드와 문안 검사, 그린워싱 의심 문장 분석 API",
         lifespan=lifespan,
     )
     app.state.settings = settings
