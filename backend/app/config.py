@@ -5,6 +5,34 @@ from pathlib import Path
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 
+def load_env_file(path: Path) -> list[str]:
+    """KEY=VALUE 형식의 .env 파일을 환경변수로 읽어 들이고, 새로 넣은 키 이름을 돌려준다.
+
+    API 키를 코드나 저장소에 넣지 않고 로컬 파일(.gitignore 대상)에만 두기 위해 쓴다.
+    터미널에서 이미 설정한 환경변수가 있으면 그 값을 덮어쓰지 않는다.
+    """
+    if not path.is_file():
+        return []
+    loaded: list[str] = []
+    for raw in path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.removeprefix("export ").strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
+
+
+# 설정값이 아래 Settings 정의 시점에 읽히므로 그보다 먼저 backend/.env를 불러온다.
+load_env_file(Path(os.getenv("ESG_LENS_ENV_FILE", BACKEND_DIR / ".env")))
+
+
 @dataclass(frozen=True)
 class Settings:
     """실행 환경별 설정. 환경변수로 덮어쓸 수 있다."""
