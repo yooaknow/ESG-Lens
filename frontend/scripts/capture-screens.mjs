@@ -85,6 +85,7 @@ await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.evaluate(() => document.fonts.ready);
 
+await page.locator('#profile-name').fill('그린스텝테크');
 for (const label of ['자동차 부품 제조', '30~49인', '비상장', '국내 완성차 계열']) {
   await page.getByText(label, { exact: true }).click();
 }

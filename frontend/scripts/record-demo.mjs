@@ -4,20 +4,28 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const BASE_URL = process.argv[2] ?? 'http://localhost:5190';
 const OUTPUT = process.argv[3] ?? join(homedir(), 'Desktop', 'ESG-Lens_시연영상.mp4');
 const VIEWPORT = { width: 1440, height: 900 };
 const FPS = 30;
+const EVIDENCE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../backend/samples/evidence');
 
 /** 가상의 자동차 부품 2차 협력사(상시 30~49인) 응답. 캡처 스크립트와 같은 시나리오다. */
 const SCENARIO = [
   { choice: '말로만 있어요' },
   { choice: '없어요', facts: ['모두 없어요'] },
   { choice: '금액만 있어요' },
-  { choice: '기록해요', checks: ['작년 12개월분', '같은 기간 생산량'], numbers: { 'E-3-2': { years: '3' } } },
+  {
+    choice: '기록해요',
+    checks: ['같은 기간 생산량'],
+    // 3, 7, 11월분이 빠진 가상 고지서를 올려 AI 증빙 검토 결과를 반영한다.
+    upload: { itemId: 'E-3-2', checkId: 'bills', file: 'electricity_bills_2025.pdf' },
+    numbers: { 'E-3-2': { years: '3' } },
+  },
   { choice: '있어요', checks: ['시험성적서'] },
   { choice: '써요', checks: ['화학물질 관리대장', 'MSDS'] },
   { choice: '있어요', checks: ['위탁처리 계약서'] },
@@ -34,7 +42,7 @@ const SCENARIO = [
   },
   { choice: '명세서를 줘요', checks: ['임금대장', '산출 내역'] },
   { choice: '있어요', checks: ['일부 설비만'] },
-  { choice: '측정을 받아요', checks: ['결과보고서'] },
+  { choice: '측정을 받아요', upload: { itemId: 'S-5-1', checkId: 'report', file: 'work_env_report_2025.pdf' } },
   { choice: '일부 설비만 있어요' },
   { choice: '없었어요', checks: ['무재해 확인 자료', '연평균 근로자 수 자료'], numbers: { 'S-5-4': { injured: '0', workers: '42' } } },
   { choice: '훈련만 해요' },
@@ -135,6 +143,10 @@ await page.evaluate(() => document.fonts.ready);
 await wait(1500);
 
 // 1. 기업 기본정보
+const nameInput = page.locator('#profile-name');
+await press(nameInput, 200);
+await nameInput.pressSequentially('그린스텝테크', { delay: 110 });
+await wait(400);
 for (const label of ['자동차 부품 제조', '30~49인', '비상장', '국내 완성차 계열']) {
   await press(page.getByText(label, { exact: true }), 450);
 }
@@ -143,7 +155,7 @@ await press(page.getByRole('button', { name: /진단 문항 시작/ }), 1200);
 
 // 2. 증빙 진단 24문항. 앞의 몇 문항은 천천히, 나머지는 빠르게 진행한다.
 for (const [i, step] of SCENARIO.entries()) {
-  const slow = i < 4 || step.extra || step.note;
+  const slow = i < 4 || step.extra || step.note || step.upload;
   const pause = slow ? 700 : 280;
   await press(page.locator('[aria-labelledby="reply-label"]').getByText(step.choice, { exact: true }), pause);
   for (const fact of step.facts ?? []) {
@@ -152,6 +164,17 @@ for (const [i, step] of SCENARIO.entries()) {
   if (step.extra) await press(page.locator('[aria-labelledby^="extra-"]').getByText(step.extra, { exact: true }), pause);
   for (const check of step.checks ?? []) {
     await press(page.locator('.composer-extra label', { hasText: check }).first(), pause);
+  }
+  if (step.upload) {
+    const { itemId, checkId, file } = step.upload;
+    const card = page.locator('.evidence-review').filter({ has: page.locator(`#evidence-${itemId}-${checkId}`) });
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(card.locator('.file-button'), 300)]);
+    await chooser.setFiles(join(EVIDENCE_DIR, file));
+    await page.waitForSelector('.evidence-review__status', { timeout: 15_000 }).catch(() => {});
+    await page.waitForSelector('.evidence-review__actions', { timeout: 120_000 });
+    await page.locator('.evidence-review').first().scrollIntoViewIfNeeded();
+    await wait(4000); // AI가 요건별로 읽은 결과를 볼 시간
+    await press(page.getByRole('button', { name: '판정에 반영' }), 2200);
   }
   for (const [itemId, values] of Object.entries(step.numbers ?? {})) {
     for (const [key, value] of Object.entries(values)) {
