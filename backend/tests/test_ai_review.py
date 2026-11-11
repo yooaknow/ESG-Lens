@@ -1,21 +1,27 @@
 import json
-from types import SimpleNamespace
+import re
+from collections.abc import Callable
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.services.ai_review import (
-    AI_MODEL,
-    FALLBACK_BETA,
-    ClaudeReviewer,
+    DEFAULT_BASE_URL,
+    DEFAULT_MODEL,
+    MAX_BATCH,
+    REVIEW_SCHEMA,
+    SYSTEM_PROMPT,
     ReviewCandidate,
     ReviewContext,
     ReviewUnavailable,
     SentenceReview,
+    SolarReviewer,
     build_reviewer,
 )
 from tests.conftest import upload_and_analyze
 
+TEST_KEY = "test-key-not-real"
 CONTEXT = ReviewContext(company_name="그린스텝테크", industry="MANUFACTURING", report_title="2025 보고서", report_year=2025)
 CANDIDATE = ReviewCandidate(
     sentence_index=7,
@@ -25,6 +31,13 @@ CANDIDATE = ReviewCandidate(
     risk_types=("ABSOLUTE", "VAGUE"),
     matched_terms=("100% 친환경",),
 )
+GOOD_REVIEW = {
+    "sentence_index": 7,
+    "verdict": "LIKELY_GREENWASHING",
+    "reason": "모든 제품이 100% 친환경이라는 근거가 없습니다.",
+    "suggested_revision": "[기준 연도] 생산 제품 포장재의 [수치]%를 재생 소재로 전환했습니다.",
+    "evidence_needed": ["재생 소재 사용 비율 산정 자료"],
+}
 
 
 class FakeReviewer:
@@ -84,76 +97,245 @@ def test_ai_failure_keeps_rule_based_results(client: TestClient, company_id: int
     assert client.get(f"/api/analysis-jobs/{job_id}/findings").json()["summary"]["total"] == 10
 
 
-def _fake_response(text: str, stop_reason: str = "end_turn"):
-    return SimpleNamespace(stop_reason=stop_reason, content=[SimpleNamespace(type="text", text=text)])
+# ---- SolarReviewer: httpx.MockTransport로 Upstage API 응답을 흉내 낸다 ----
 
 
-class FakeClient:
-    def __init__(self, response):
-        self.response = response
-        self.kwargs: dict = {}
-        self.beta = SimpleNamespace(messages=SimpleNamespace(create=self._create))
-
-    def _create(self, **kwargs):
-        self.kwargs = kwargs
-        return self.response
-
-
-def test_claude_reviewer_sends_structured_request_and_parses_output() -> None:
-    output = {
-        "reviews": [
+def _completion(content: str | None, finish_reason: str = "stop", **message_extra) -> dict:
+    return {
+        "id": "chatcmpl-test",
+        "object": "chat.completion",
+        "model": "solar-pro4-260806",
+        "choices": [
             {
-                "sentence_index": 7,
-                "verdict": "LIKELY_GREENWASHING",
-                "reason": "모든 제품이 100% 친환경이라는 근거가 없습니다.",
-                "suggested_revision": "[기준 연도] 생산 제품 포장재의 [수치]%를 재생 소재로 전환했습니다.",
-                "evidence_needed": ["재생 소재 사용 비율 산정 자료"],
-            },
-            {
-                "sentence_index": 99,
-                "verdict": "ACCEPTABLE",
-                "reason": "요청하지 않은 문장",
-                "suggested_revision": "",
-                "evidence_needed": [],
-            },
-        ]
+                "index": 0,
+                "message": {"role": "assistant", "content": content, **message_extra},
+                "finish_reason": finish_reason,
+            }
+        ],
     }
-    fake = FakeClient(_fake_response(json.dumps(output, ensure_ascii=False)))
-    reviews = ClaudeReviewer(client=fake).review([CANDIDATE], CONTEXT)
+
+
+def _reviews_json(*reviews: dict) -> str:
+    return json.dumps({"reviews": list(reviews)}, ensure_ascii=False)
+
+
+def _make_reviewer(handler: Callable[[httpx.Request], httpx.Response], **kwargs) -> SolarReviewer:
+    kwargs.setdefault("api_key", TEST_KEY)
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    return SolarReviewer(client=client, retry_backoff=0, **kwargs)
+
+
+def test_solar_reviewer_sends_structured_request_and_parses_output() -> None:
+    requests: list[httpx.Request] = []
+    extra = {**GOOD_REVIEW, "sentence_index": 99, "verdict": "ACCEPTABLE", "reason": "요청하지 않은 문장"}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=_completion(_reviews_json(GOOD_REVIEW, extra), reasoning="생각한 과정"))
+
+    reviews = _make_reviewer(handler).review([CANDIDATE], CONTEXT)
 
     assert [r.sentence_index for r in reviews] == [7]  # 요청하지 않은 문장 번호는 버린다.
     assert reviews[0].verdict == "LIKELY_GREENWASHING"
+    assert reviews[0].evidence_needed == ["재생 소재 사용 비율 산정 자료"]
 
-    sent = fake.kwargs
-    assert sent["model"] == AI_MODEL
-    assert sent["betas"] == [FALLBACK_BETA]
-    assert sent["fallbacks"] == "default"
-    assert sent["output_config"]["format"]["type"] == "json_schema"
-    assert "thinking" not in sent
-    user_text = sent["messages"][0]["content"]
-    assert "100% 친환경" in user_text and "절대적 표현" in user_text
+    assert len(requests) == 1
+    request = requests[0]
+    assert request.method == "POST"
+    assert str(request.url) == "https://api.upstage.ai/v1/chat/completions"
+    assert request.headers["Authorization"] == f"Bearer {TEST_KEY}"
+
+    body = json.loads(request.content)
+    assert body["model"] == DEFAULT_MODEL == "solar-pro4"
+    assert body["reasoning_effort"] == "medium"
+    assert body["response_format"] == {
+        "type": "json_schema",
+        "json_schema": {"name": "sentence_reviews", "strict": True, "schema": REVIEW_SCHEMA},
+    }
+    system, user = body["messages"]
+    assert system == {"role": "system", "content": SYSTEM_PROMPT}
+    assert user["role"] == "user"
+    assert "100% 친환경" in user["content"] and "절대적 표현" in user["content"]
+    assert "그린스텝테크" in user["content"]
+
+
+def test_solar_reviewer_uses_custom_base_url_and_model() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, json=_completion(_reviews_json(GOOD_REVIEW)))
+
+    reviewer = _make_reviewer(handler, base_url="https://llm.example.test/v1/", model="solar-mini4", reasoning_effort="")
+    assert reviewer.model == "solar-mini4"
+    reviewer.review([CANDIDATE], CONTEXT)
+
+    assert str(requests[0].url) == "https://llm.example.test/v1/chat/completions"
+    body = json.loads(requests[0].content)
+    assert body["model"] == "solar-mini4"
+    assert "reasoning_effort" not in body  # 빈 값이면 추론 강도를 보내지 않는다.
+
+
+def test_solar_reviewer_splits_candidates_into_batches() -> None:
+    candidates = [
+        ReviewCandidate(sentence_index=i, page=1, sentence=f"문장 {i}", category="E", risk_types=("VAGUE",), matched_terms=())
+        for i in range(MAX_BATCH + 5)
+    ]
+    batch_sizes: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        content = json.loads(request.content)["messages"][1]["content"]
+        indexes = [int(m) for m in re.findall(r'"sentence_index": (\d+)', content)]
+        batch_sizes.append(len(indexes))
+        reviews = [{**GOOD_REVIEW, "sentence_index": i, "verdict": "NEEDS_EVIDENCE"} for i in indexes]
+        return httpx.Response(200, json=_completion(_reviews_json(*reviews)))
+
+    reviews = _make_reviewer(handler).review(candidates, CONTEXT)
+
+    assert batch_sizes == [MAX_BATCH, 5]
+    assert [r.sentence_index for r in reviews] == list(range(MAX_BATCH + 5))
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [
+        (401, "AI_AUTH"),
+        (403, "AI_AUTH"),
+        (429, "AI_RATE_LIMITED"),
+        (400, "AI_API_ERROR"),
+        (500, "AI_API_ERROR"),
+    ],
+)
+def test_solar_reviewer_maps_http_errors(status: int, code: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, json={"error": {"message": "test error"}})
+
+    with pytest.raises(ReviewUnavailable) as exc:
+        _make_reviewer(handler).review([CANDIDATE], CONTEXT)
+    assert exc.value.code == code
+    if code == "AI_API_ERROR":
+        assert f"HTTP {status}" in exc.value.message
+
+
+def test_solar_reviewer_retries_rate_limit_and_server_errors() -> None:
+    statuses = iter([429, 503])
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        status = next(statuses, 200)
+        if status != 200:
+            return httpx.Response(status)
+        return httpx.Response(200, json=_completion(_reviews_json(GOOD_REVIEW)))
+
+    reviews = _make_reviewer(handler).review([CANDIDATE], CONTEXT)
+    assert len(calls) == 3
+    assert [r.sentence_index for r in reviews] == [7]
+
+
+def test_solar_reviewer_gives_up_after_retries() -> None:
+    calls: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(429)
+
+    with pytest.raises(ReviewUnavailable) as exc:
+        _make_reviewer(handler, max_retries=2).review([CANDIDATE], CONTEXT)
+    assert exc.value.code == "AI_RATE_LIMITED"
+    assert len(calls) == 3
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("연결 실패"), httpx.ReadTimeout("시간 초과")])
+def test_solar_reviewer_maps_connection_errors(error: Exception) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise error
+
+    with pytest.raises(ReviewUnavailable) as exc:
+        _make_reviewer(handler).review([CANDIDATE], CONTEXT)
+    assert exc.value.code == "AI_CONNECTION"
 
 
 @pytest.mark.parametrize(
     ("response", "code"),
     [
-        (_fake_response("", stop_reason="refusal"), "AI_REFUSED"),
-        (_fake_response("{}", stop_reason="max_tokens"), "AI_TRUNCATED"),
-        (_fake_response("not json"), "AI_INVALID_OUTPUT"),
+        (httpx.Response(200, json=_completion("{}", finish_reason="length")), "AI_TRUNCATED"),
+        (httpx.Response(200, json=_completion(None, refusal="검토할 수 없습니다.")), "AI_REFUSED"),
+        (httpx.Response(200, json=_completion(None, finish_reason="content_filter")), "AI_REFUSED"),
+        (httpx.Response(200, json=_completion("")), "AI_EMPTY"),
+        (httpx.Response(200, json=_completion(None)), "AI_EMPTY"),
+        (httpx.Response(200, json=_completion("not json")), "AI_INVALID_OUTPUT"),
+        (
+            httpx.Response(200, json=_completion(_reviews_json({**GOOD_REVIEW, "verdict": "MAYBE"}))),
+            "AI_INVALID_OUTPUT",
+        ),
+        (httpx.Response(200, json={"choices": []}), "AI_INVALID_OUTPUT"),
+        (httpx.Response(200, text="<html>gateway</html>"), "AI_INVALID_OUTPUT"),
     ],
 )
-def test_claude_reviewer_reports_unusable_responses(response, code: str) -> None:
+def test_solar_reviewer_reports_unusable_responses(response: httpx.Response, code: str) -> None:
     with pytest.raises(ReviewUnavailable) as exc:
-        ClaudeReviewer(client=FakeClient(response)).review([CANDIDATE], CONTEXT)
+        _make_reviewer(lambda request: response).review([CANDIDATE], CONTEXT)
     assert exc.value.code == code
 
 
-def test_build_reviewer_modes(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_PROFILE"):
+def test_solar_reviewer_without_api_key_does_not_call_api() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("API 키가 없으면 요청을 보내지 않아야 합니다.")
+
+    with pytest.raises(ReviewUnavailable) as exc:
+        _make_reviewer(handler, api_key=None).review([CANDIDATE], CONTEXT)
+    assert exc.value.code == "AI_AUTH"
+
+
+LLM_ENV = (
+    "UPSTAGE_API_KEY",
+    "ESG_LENS_LLM_API_KEY",
+    "ESG_LENS_LLM_BASE_URL",
+    "ESG_LENS_LLM_MODEL",
+    "ESG_LENS_LLM_REASONING_EFFORT",
+)
+
+
+@pytest.fixture
+def clean_llm_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
+    for name in LLM_ENV:
         monkeypatch.delenv(name, raising=False)
+    return monkeypatch
+
+
+def test_build_reviewer_modes_without_key(clean_llm_env: pytest.MonkeyPatch) -> None:
     assert build_reviewer("off") is None
     assert build_reviewer("auto") is None
+    assert build_reviewer("AUTO") is None
 
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real")
-    assert isinstance(build_reviewer("auto"), ClaudeReviewer)
+    # on이면 키가 없어도 검토기를 만들고, 검토할 때 AI_AUTH로 실패해 규칙 기반 결과로 넘어간다.
+    reviewer = build_reviewer("on")
+    assert isinstance(reviewer, SolarReviewer)
+    assert reviewer.api_key is None
+
+
+def test_build_reviewer_reads_upstage_key_and_defaults(clean_llm_env: pytest.MonkeyPatch) -> None:
+    clean_llm_env.setenv("UPSTAGE_API_KEY", TEST_KEY)
+
+    reviewer = build_reviewer("auto")
+    assert isinstance(reviewer, SolarReviewer)
+    assert reviewer.api_key == TEST_KEY
+    assert reviewer.base_url == DEFAULT_BASE_URL == "https://api.upstage.ai/v1"
+    assert reviewer.model == DEFAULT_MODEL
+    assert reviewer.reasoning_effort == "medium"
     assert build_reviewer("off") is None
+
+
+def test_build_reviewer_reads_generic_llm_env(clean_llm_env: pytest.MonkeyPatch) -> None:
+    clean_llm_env.setenv("ESG_LENS_LLM_API_KEY", "generic-key-not-real")
+    clean_llm_env.setenv("ESG_LENS_LLM_BASE_URL", "https://llm.example.test/v1")
+    clean_llm_env.setenv("ESG_LENS_LLM_MODEL", "solar-mini4")
+    clean_llm_env.setenv("ESG_LENS_LLM_REASONING_EFFORT", "")
+
+    reviewer = build_reviewer("auto")
+    assert isinstance(reviewer, SolarReviewer)
+    assert reviewer.api_key == "generic-key-not-real"
+    assert reviewer.base_url == "https://llm.example.test/v1"
+    assert reviewer.model == "solar-mini4"
+    assert reviewer.reasoning_effort is None

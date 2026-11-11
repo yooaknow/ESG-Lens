@@ -11,7 +11,8 @@ class Settings:
 
     data_dir: Path = field(default_factory=lambda: Path(os.getenv("ESG_LENS_DATA_DIR", BACKEND_DIR / "data")))
     max_upload_mb: int = int(os.getenv("ESG_LENS_MAX_UPLOAD_MB", "20"))
-    # auto: Anthropic 인증 정보가 있으면 Claude 검토를 켠다. on: 항상 시도, off: 끈다.
+    # auto: LLM API 키(UPSTAGE_API_KEY)가 있으면 AI 검토를 켠다. on: 항상 시도, off: 끈다.
+    # 모델과 주소 같은 LLM 설정은 services/ai_review.py의 ESG_LENS_LLM_* 환경변수로 바꾼다.
     ai_review: str = os.getenv("ESG_LENS_AI_REVIEW", "auto")
     cors_origins: tuple[str, ...] = tuple(
         os.getenv("ESG_LENS_CORS_ORIGINS", "http://localhost:5173,http://localhost:5190").split(",")
