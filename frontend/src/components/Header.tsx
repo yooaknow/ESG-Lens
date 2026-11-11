@@ -6,7 +6,7 @@ export type Route = 'survey' | 'report';
 const NAV_ITEMS: Array<{ label: string; href: string; route?: Route }> = [
   { label: '서비스 소개', href: '#/' },
   { label: 'ESG 진단', href: '#/survey', route: 'survey' },
-  { label: '그린워싱 검증', href: '#/report', route: 'report' },
+  { label: '문안 검사', href: '#/report', route: 'report' },
   { label: '결과 대시보드', href: '#/' },
 ];
 

@@ -29,7 +29,12 @@ export function JobStatusPanel({ report, job }: Props) {
   const failed = job?.status === 'FAILED';
 
   const steps: Array<{ label: string; detail: string; state: StepState; at?: string }> = [
-    { label: '보고서 업로드', detail: report ? `${report.page_count}쪽 PDF` : '', state: report ? 'done' : 'current', at: report?.uploaded_at },
+    {
+      label: report?.source_type === 'TEXT' ? '문안 접수' : '보고서 업로드',
+      detail: report ? (report.source_type === 'TEXT' ? `문단 ${report.page_count}개` : `${report.page_count}쪽 PDF`) : '',
+      state: report ? 'done' : 'current',
+      at: report?.uploaded_at,
+    },
     {
       label: '분석 요청 접수',
       detail: job ? `작업 #${job.id}` : '',
@@ -37,7 +42,7 @@ export function JobStatusPanel({ report, job }: Props) {
       at: job?.created_at,
     },
     {
-      label: '텍스트 추출',
+      label: report?.source_type === 'TEXT' ? '문장 나누기' : '텍스트 추출',
       detail: event('TEXT_EXTRACTED')?.message ?? '',
       state: event('TEXT_EXTRACTED') ? 'done' : failed ? 'failed' : job ? 'current' : 'todo',
       at: event('TEXT_EXTRACTED')?.created_at,
@@ -77,7 +82,7 @@ export function JobStatusPanel({ report, job }: Props) {
           </span>
           <div>
             <strong>분석 진행 상태</strong>
-            <span>{job ? `작업 상태: ${STATUS_TEXT[job.status]}` : '보고서를 올리면 시작됩니다'}</span>
+            <span>{job ? `작업 상태: ${STATUS_TEXT[job.status]}` : '문안을 넣으면 시작됩니다'}</span>
           </div>
         </div>
         <ol className="timeline">
@@ -117,7 +122,7 @@ export function JobStatusPanel({ report, job }: Props) {
       <Callout
         tone="neutral"
         title="2단계 검토"
-        description="규칙으로 의심 문장을 빠짐없이 찾은 뒤, AI 검토가 켜져 있으면 Claude가 문맥을 보고 다시 판단하고 수정 문안을 제안합니다. 기업 공시, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 연결됩니다."
+        description="규칙으로 의심 문장을 빠짐없이 찾은 뒤, AI 검토가 켜져 있으면 Solar가 문맥을 보고 위험을 3단계로 나누고 수정 문안과 준비할 증빙을 제안합니다. 원문에 없는 수치는 빈칸으로 둡니다."
       />
     </aside>
   );

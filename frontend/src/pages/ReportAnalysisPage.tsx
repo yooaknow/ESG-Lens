@@ -93,7 +93,10 @@ export function ReportAnalysisPage() {
     setFindings(null);
     try {
       const companyId = await ensureCompany(values.companyName);
-      const uploaded = await api.uploadReport(companyId, values.file, values.title, values.reportYear);
+      const uploaded =
+        values.mode === 'TEXT'
+          ? await api.submitText(companyId, values.title, values.text)
+          : await api.uploadReport(companyId, values.file, values.title, values.reportYear);
       setReport(uploaded);
       const created = await api.createJob(uploaded.id);
       setJob(created);
@@ -121,15 +124,15 @@ export function ReportAnalysisPage() {
       <div className="page__head">
         <div>
           <p className="breadcrumb">
-            <span>그린워싱 검증</span>
+            <span>문안 검사</span>
             <span aria-hidden="true">›</span>
-            <span>{done ? '분석 결과' : '보고서 업로드'}</span>
+            <span>{done ? '검사 결과' : '문안 입력'}</span>
           </p>
-          <h1>{done ? '그린워싱 의심 문장 분석 결과' : 'ESG 보고서 그린워싱 검증'}</h1>
+          <h1>{done ? '과장 표현 검사 결과' : '원청 제출 문안 검사'}</h1>
           <p className="page__lead">
             {done
-              ? '위험도가 높은 문장부터 보여 줍니다. 강조된 표현과 판단 이유를 확인하고 근거 자료를 보완해 주세요.'
-              : '보고서를 제출하기 전에 근거 없이 과장되거나 모호한 표현이 있는지 미리 점검합니다.'}
+              ? '위험도가 높은 문장부터 보여 줍니다. 강조된 표현과 판단 이유를 확인하고 증빙을 갖춘 표현으로 고쳐 주세요.'
+              : '원청에 낼 ESG 답변이나 회사 소개 문구에서 증빙보다 부풀려진 표현이 있는지 제출 전에 점검합니다.'}
           </p>
         </div>
         <span className="pill">
@@ -143,16 +146,16 @@ export function ReportAnalysisPage() {
           <FindingsView report={report} job={job} findings={findings} onReset={reset} />
         ) : job?.status === 'FAILED' ? (
           <section className="card summary">
-            <h2>분석하지 못했습니다</h2>
+            <h2>검사하지 못했습니다</h2>
             <Callout tone="critical" description={job.error_message ?? '알 수 없는 오류가 발생했습니다.'} />
             <ActionButton variant="brandSolid" size="medium" onClick={reset}>
-              다른 파일로 다시 시도
+              다시 시도
             </ActionButton>
           </section>
         ) : running ? (
           <section className="card summary loading-card" aria-live="polite">
             <ProgressCircle size="40" tone="brand" />
-            <h2>보고서를 분석하고 있습니다</h2>
+            <h2>문안을 검사하고 있습니다</h2>
             <p className="muted">{job.events[job.events.length - 1]?.message ?? '분석 대기 중입니다.'}</p>
           </section>
         ) : (

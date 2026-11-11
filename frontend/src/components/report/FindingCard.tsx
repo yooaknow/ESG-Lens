@@ -1,4 +1,4 @@
-import type { Finding } from '../../api/client';
+import type { Finding, SourceType } from '../../api/client';
 import { AI_VERDICT, CATEGORY_LABEL, RISK_LABEL, SEVERITY_LABEL, SEVERITY_TONE } from '../../data/analysisLabels';
 import { Badge } from '../../seed-design/ui/badge';
 import { AreaBadge } from '../AreaBadge';
@@ -32,7 +32,7 @@ function highlight(sentence: string, terms: string[]) {
   return parts;
 }
 
-export function FindingCard({ finding }: { finding: Finding }) {
+export function FindingCard({ finding, sourceType = 'PDF' }: { finding: Finding; sourceType?: SourceType }) {
   const reasons = finding.reason.split('\n').filter(Boolean);
 
   return (
@@ -43,7 +43,7 @@ export function FindingCard({ finding }: { finding: Finding }) {
         </Badge>
         <AreaBadge area={finding.category}>{CATEGORY_LABEL[finding.category]}</AreaBadge>
         <Badge tone="neutral" variant="outline">
-          {finding.page}쪽
+          {sourceType === 'TEXT' ? `문단 ${finding.page}` : `${finding.page}쪽`}
         </Badge>
         <span className="finding__types">{finding.risk_types.map((t) => RISK_LABEL[t] ?? t).join(', ')}</span>
       </div>
@@ -93,9 +93,6 @@ export function FindingCard({ finding }: { finding: Finding }) {
       <div className="finding__checks">
         <Badge tone={finding.has_quantitative_evidence ? 'positive' : 'warning'} variant="weak">
           {finding.has_quantitative_evidence ? '수치 또는 인증 근거 있음' : '문장 내 근거 없음'}
-        </Badge>
-        <Badge tone="neutral" variant="weak">
-          외부 자료 교차 검증 전
         </Badge>
       </div>
     </article>

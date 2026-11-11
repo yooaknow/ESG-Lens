@@ -20,6 +20,8 @@ export function FindingsView({ report, job, findings, onReset }: Props) {
   const [severity, setSeverity] = useState<Severity | 'ALL'>('ALL');
   const [category, setCategory] = useState<Category | 'ALL'>('ALL');
   const { summary } = findings;
+  const sourceType = findings.source_type ?? report?.source_type ?? 'PDF';
+  const isText = sourceType === 'TEXT';
 
   const items = findings.items.filter(
     (f) => (severity === 'ALL' || f.severity === severity) && (category === 'ALL' || f.category === category),
@@ -31,12 +33,12 @@ export function FindingsView({ report, job, findings, onReset }: Props) {
         <div>
           <h2 id="result-title">{findings.report_title}</h2>
           <p>
-            {report ? `${report.original_filename}, ${report.page_count}쪽, ` : ''}문장 {findings.sentence_count}개 분석
+            {isText ? `문단 ${report?.page_count ?? '-'}개, ` : report ? `${report.original_filename}, ${report.page_count}쪽, ` : ''}문장 {findings.sentence_count}개 검사
           </p>
         </div>
         <div className="summary__actions">
           <ActionButton variant="neutralWeak" size="medium" onClick={onReset}>
-            다른 보고서 분석하기
+            다른 문안 검사하기
           </ActionButton>
         </div>
       </div>
@@ -95,7 +97,7 @@ export function FindingsView({ report, job, findings, onReset }: Props) {
         {items.length === 0 ? (
           <p className="muted">조건에 맞는 문장이 없습니다.</p>
         ) : (
-          items.map((f) => <FindingCard key={f.id} finding={f} />)
+          items.map((f) => <FindingCard key={f.id} finding={f} sourceType={sourceType} />)
         )}
       </div>
 
@@ -104,7 +106,7 @@ export function FindingsView({ report, job, findings, onReset }: Props) {
         description={
           job.ai_status === 'REVIEWED'
             ? `규칙 기반 1차 탐지(${job.detector_version})와 ${job.ai_model} 2차 검토 결과입니다. AI 수정 문안의 빈칸([수치] 등)은 실제 자료로 채워 주세요.`
-            : `규칙 기반 1차 탐지 결과입니다(${job.detector_version}). AI 검토는 ${job.ai_status === 'FAILED' ? '이번에 실패해' : '꺼져 있어'} 문장별 수정 방향만 표시합니다. 공시 데이터, 뉴스, 제재 이력과의 교차 검증은 다음 단계에서 추가됩니다.`
+            : `규칙 기반 1차 탐지 결과입니다(${job.detector_version}). AI 검토는 ${job.ai_status === 'FAILED' ? '이번에 실패해' : '꺼져 있어'} 문장별 수정 방향만 표시합니다.`
         }
       />
     </section>
